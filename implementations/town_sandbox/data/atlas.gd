@@ -1,0 +1,43 @@
+extends RefCounted
+
+# Coordinates in metres, north = -Z. Facades look towards positive local Z.
+# center x,z / yaw / frontage / depth / street name / civic colour
+const PLACES={
+	"home":[-27,-26,0,9,8,"Lindenhof  4","ab5b4b"],
+	"school":[-12,-26,0,12,10,"Sprachschule","286c75"],
+	"bakery":[12,-26,0,10,9,"Backstube","c56236"],
+	"garden":[28,-26,0,13,10,"Gärtnerei","51774d"],
+	"work":[29,-4,-90,12,10,"Tischlerei","855037"],
+	"shop":[12,-4,0,10,9,"Kaufmann","467a77"],
+	"cafe":[-27,10,0,10,9,"Café Möwe","b04c44"],
+	"office":[-12,11,0,9,8,"Hafenamt","395579"]
+}
+const BRIDGES=[-16,6]
+# Courtyards between inhabited streets. This also supplies map footprints.
+const BLOCKS=[[-32,-4,10,12],[-16,-5,9,10],[14,14,12,7],[32,13,9,10]]
+const START=Vector3(-27,.82,-14)
+const BOUNDS=Vector2(39,32)
+const STALL=Vector2(-6,24)
+const PIER=Vector2(19,26)
+const FACES={"ida":"school","leni":"bakery","mila":"garden","tom":"work","nika":"shop","pia":"cafe","otto":"office"}
+const HALLS={"store":["home",3,-2],"bed":["home",-2.65,-2.36],"decor":["home",-3.22,.55],
+	"lessons":["school",3,-2.7],"flour":["bakery",-3.78,1.35],"mix":["bakery",-2.9,-2.7],"oven":["bakery",3.41,-2.84],
+	"wood":["work",-4.6,1.8],"saw":["work",-3.2,-2.7],"join":["work",3.5,-2.6],
+	"stem_r":["garden",-4.38,.55],"stem_t":["garden",-4.38,-2.7],"bind":["garden",3.75,-1.7],
+	"coffee":["cafe",3,-2.52],"rest":["cafe",-3,1.4],"bench":["shop",-3.5,1.4],"shelf":["shop",3.5,-1.7]}
+
+static func frame(id):
+	var v=PLACES[id]
+	return Transform3D(Basis(Vector3.UP,deg_to_rad(v[2])),Vector3(v[0],0,v[1]))
+
+static func at(pos:Vector3):
+	for id in PLACES:
+		var offset=frame(id).affine_inverse()*pos
+		if absf(offset.x)<PLACES[id][3]*.5 and absf(offset.z)<PLACES[id][4]*.5: return id
+	return ""
+
+static func quarter(pos:Vector3):
+	if pos.z>=17: return "Старая гавань"
+	if absf(pos.x)<4: return "Канал"
+	if pos.x<0: return "Липовый двор" if pos.z<-10 else "Рыночный переулок"
+	return "Садовый квартал" if pos.z<-10 else "Ремесленная улица"

@@ -178,6 +178,8 @@ func _process_modification() -> void:
 ## target». Обработка в порядке ИНДЕКСОВ target (родитель раньше потомка) —
 ## иначе parent-pose детей берётся неактуальной. При normalize_rest нейтральная
 ## поза target = зеркальная source-rest (виртуальная rest-normalization).
+var follow_hem=false
+
 func _process_pairs(source: Skeleton3D, target: Skeleton3D) -> void:
 	var by_target := {}
 	for src_name in bone_pairs:
@@ -199,6 +201,17 @@ func _process_pairs(source: Skeleton3D, target: Skeleton3D) -> void:
 			_copy_delta_normalized(source, target, src_id, tgt_id)
 		else:
 			_copy_delta(source, target, src_id, tgt_id)
+	if follow_hem:
+		for side in ["L","R"]:
+			var hip=target.find_bone("J_Bip_"+side+"_UpperLeg")
+			if hip<0: continue
+			var turn=target.get_bone_pose_rotation(hip)*target.get_bone_rest(hip).basis.get_rotation_quaternion().inverse()
+			for part in ["Side","Back","Front"]:
+				var key="J_Sec_"+side+"_Skirt"+part
+				var panel=target.find_bone(key+"0")
+				if panel<0: panel=target.find_bone(key)
+				if panel>=0:
+					target.set_bone_pose_rotation(panel,Quaternion.IDENTITY.slerp(turn,.64)*target.get_bone_rest(panel).basis.get_rotation_quaternion())
 
 
 ## Rest-normalized вариант (model space, с учётом иерархии): дельта source

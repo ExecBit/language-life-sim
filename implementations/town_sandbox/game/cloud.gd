@@ -41,7 +41,7 @@ func refresh() -> void:
 	checking=true
 	var http := request("status",{})
 	available = false
-	problem = "Нет связи с мостом · ./town serve"
+	problem = "Нет связи с ChatGPT. Проверьте подключение в меню."
 	if not http:
 		checking=false
 		refreshed.emit()

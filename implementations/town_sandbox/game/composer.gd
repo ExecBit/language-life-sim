@@ -37,8 +37,8 @@ func _ready() -> void:
 	prefix.keep_editing_on_text_submit = true
 	add_child(prefix)
 	matches = ItemList.new()
-	matches.custom_minimum_size.y = 48
-	matches.max_columns = 6
+	matches.custom_minimum_size.y = 62
+	matches.max_columns = 4
 	matches.same_column_width = true
 	add_child(matches)
 	prefix.text_changed.connect(update_matches)
@@ -49,7 +49,7 @@ func _ready() -> void:
 		field.focus_entered.connect(func(): focus_changed.emit())
 		field.focus_exited.connect(func(): focus_changed.emit.call_deferred())
 	var hint := Label.new()
-	hint.text = "Ctrl+Tab · переключить строку   /   ↓/↑ · перейти к поиску/реплике   /   Tab · вариант   /   Пробел · добавить слово   /   Enter · отправить"
+	hint.text = "↑ ↓   сменить строку      Tab   выбрать слово      Пробел   добавить из поиска"
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(hint)

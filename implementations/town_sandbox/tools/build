@@ -15,7 +15,8 @@ LOCAL = V / ".local"
 PUBLIC = "--fallback" in sys.argv
 DEST = LOCAL / ("fallback" if PUBLIC else "linux")
 MOTIONS = ["drink_from_cup", "wave_hello", "bow_greeting", "EmotesSocial/talk_animate_hands",
-           "Locomotion/idle_neutral"]
+           "Locomotion/idle_neutral","Locomotion/walk_forward","Locomotion/idle_looking_around",
+           "pick_up_object_table","present_to_audience","nod_yes","shake_head_no"]
 PRESET = """[preset.0]
 name="Linux"
 platform="Linux"
@@ -51,15 +52,24 @@ def build(stage):
     for folder in ["game","visual","data"]:
         for script in (V/folder).glob("*.gd"):
             copy(script.relative_to(ROOT))
+    for path in (V/"art").rglob("*"):
+        if path.suffix in (".glb",".png",".import"):
+            copy(path.relative_to(ROOT))
+    for shader in (V/"visual").glob("*.gdshader"):
+        copy(shader.relative_to(ROOT))
     copy(REL/"town.tscn")
+    copy(REL/"tests/foot.gd")
     copy(REL/"tests/package.gd")
     for clip in MOTIONS:
         path="assets/animations/motifect/"+clip+".fbx"
         copy(path)
         copy(path+".import")
     models=[Path("assets/characters/anna.vrm"),Path("assets/characters/fallback.vrm")]
-    if not PUBLIC and (V/"local_models/b.vrm").exists():
-        models.append(REL/"local_models/b.vrm")
+    if not PUBLIC:
+        for profile in ["b","HairSample_Male","HairSample_Female","Sakurada_Fumiriya","Victoria_Rubin","Sendagaya_Shino"]:
+            path=REL/"local_models"/(profile+".vrm")
+            if (ROOT/path).exists():
+                models.append(path)
     for model in models:
         src=copy(model)
         if (ROOT / (str(model)+".import")).exists():

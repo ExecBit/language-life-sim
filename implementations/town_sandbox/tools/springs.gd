@@ -2,14 +2,19 @@ extends SceneTree
 ## The 4.7.1 editor can import the VRM 0 mesh without the VRM post-import hook.
 ## Prepare just its controller with the project's parser, using unchanged glTF rest poses.
 const Setup = preload("res://addons/vrm/importer/v0/vrm_spring_bone_controller_setup.gd")
-const PATHS := ["res://assets/characters/anna.vrm", "res://assets/characters/fallback.vrm",
-	"res://implementations/town_sandbox/local_models/b.vrm"]
+const PATHS := ["res://assets/characters/anna.vrm", "res://assets/characters/fallback.vrm"]
 func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
-	for path in PATHS:
+	var paths=PATHS.duplicate()
+	var directory="res://implementations/town_sandbox/local_models/"
+	if DirAccess.dir_exists_absolute(directory):
+		for file in DirAccess.get_files_at(directory):
+			if file.ends_with(".vrm"): paths.append(directory+file)
+	for path in paths:
 		if not FileAccess.file_exists(path): continue
+		if FileAccess.file_exists("res://implementations/town_sandbox/.local/"+FileAccess.get_sha256(path)+".scn"): continue
 		var doc := GLTFDocument.new()
 		var state := GLTFState.new()
 		state.handle_binary_image = GLTFState.HANDLE_BINARY_EMBED_AS_UNCOMPRESSED

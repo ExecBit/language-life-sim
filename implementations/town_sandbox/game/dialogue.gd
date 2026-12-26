@@ -28,7 +28,15 @@ func _ready():
 		if ticket.is_empty() and npc!="": plan())
 	add_child(heading)
 	heading.add_theme_color_override("font_color",Color("ffcb81"))
-	heading.add_theme_font_size_override("font_size",22)
+	heading.add_theme_font_size_override("font_size",20)
+	var rule=ColorRect.new()
+	rule.color=Color("577e84")
+	rule.custom_minimum_size.y=1
+	add_child(rule)
+	note.add_theme_color_override("font_color",Color("acd1cd"))
+	note.add_theme_font_size_override("font_size",17)
+	status.add_theme_font_size_override("font_size",16)
+	status.add_theme_color_override("font_color",Color("ffc773"))
 	add_child(speech)
 	speech.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	speech.add_theme_font_size_override("font_size",24)
@@ -54,10 +62,10 @@ func open(s,id):
 	state=s
 	npc=id
 	show()
-	heading.text=Book.PEOPLE[id][0]+"   /   "+Book.PEOPLE[id][1]
+	heading.text=Book.PEOPLE[id][0].to_upper()+"     ·     "+Book.PEOPLE[id][1]+"       /       "+Book.PEOPLE[id][2]
 	if state.node(id) in ["terms","release","confirm"]:
 		state.d.people[id].last=state.renew_question(id)
-	note.text="Выберите намерение. Решает смысл написанного."
+	note.text="Выберите тему и напишите свою реплику."
 	composer.clear()
 	composer.phrase.text=state.d.draft.get(id,"")
 	composer.phrase.caret_column=composer.phrase.text.length()
@@ -66,7 +74,7 @@ func open(s,id):
 	composer.phrase.grab_focus()
 
 func plan():
-	status.text="ChatGPT   ·   "+(cloud.model+"   /   запросов с подключения  "+str(cloud.used) if cloud.available else cloud.problem)
+	status.text="●    ChatGPT подключён      ·      F1   словарь      /      Esc   уйти" if cloud.available else "○    "+cloud.problem
 	cancel.hide()
 
 func redraw():

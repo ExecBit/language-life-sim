@@ -2,7 +2,7 @@ extends Node3D
 const Book=preload("../data/town.gd")
 const Work=preload("../data/work.gd")
 const State=preload("state.gd")
-const SLOT="user://lindenkai_v1.save"
+const SLOT="user://lindenkai_port_v2.save"
 var slot=SLOT
 var map=preload("../visual/quay.gd").new()
 var ui=preload("interface.gd").new()
@@ -19,17 +19,22 @@ var fish_bar
 var fishing=false
 var save_ms=0.0
 var portrait=Camera3D.new()
+var prefs=ConfigFile.new()
+const PREFS="user://lindenkai_port.cfg"
 
 func _ready():
-	get_window().content_scale_size=Vector2i(1050,760)
+	if "foot" in OS.get_cmdline_user_args(): get_window().unresizable=true
+	prefs.load(PREFS)
 	get_window().title="Lindenkai  •  Своя лавка"
 	get_tree().auto_accept_quit=false
 	add_child(map)
 	p=preload("res://addons/cogito/PackedScenes/cogito_player_simple.tscn").instantiate()
 	add_child(p)
 	p.player_hud.hide()
+	p.INVERT_Y_AXIS=false
+	apply_settings()
 	ray=p.player_interaction_component.interaction_raycast
-	ray.target_position=Vector3(0,0,-3.6)
+	ray.target_position=Vector3(0,0,-2.95)
 	ray.collision_mask=3
 	ray.add_exception(p)
 	p.collision_layer=16
@@ -46,10 +51,15 @@ func _ready():
 		var probe=preload("../tests/package.gd").new()
 		add_child(probe)
 		probe.run.call_deferred(self)
+	if "foot" in OS.get_cmdline_user_args():
+		slot="user://lindenkai_walk_%s.save"%OS.get_process_id()
+		var runner=preload("../tests/foot.gd").new()
+		add_child(runner)
+		runner.run.call_deferred(self)
 	menu(true)
 
 func arrive():
-	p.position=Vector3(1,.82,4)
+	p.position=map.Atlas.START
 	p.body.rotation.y=0
 	p.head.rotation.x=.06
 	p.camera.current=true
@@ -64,8 +74,14 @@ func sync():
 	if mode=="talk": map.targets[last].get_meta("tag").hide()
 	map.focus(p.position)
 	var d=s.d
-	ui.bar.text="День %d    %02d∶%02d     •     %d €     •     %s" % [d.day,int(d.minute/60),int(d.minute)%60,d.coins,"Лавка открыта" if d.opened else "Мастера  %d / 2"%d.badges.size()]
-	ui.tip.text="WASD   идти     E   действие     Tab   сумка     M   карта     F1   слова     Esc   меню"
+	ui.bar.text="День %d    %02d∶%02d     •     %d €     •     %s" % [d.day,int(d.minute/60),int(d.minute)%60,d.coins,"Лавка открыта" if d.opened else "Tab   ·   сумка"]
+	ui.tip.text=map.Atlas.quarter(p.position)
+	ui.tip.anchor_left=.976
+	ui.tip.anchor_right=.976
+	ui.tip.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+	ui.tip.anchor_top=.059
+	ui.tip.anchor_bottom=.059
+	ui.tip.show()
 
 func freeze(next):
 	ui.toast.hide()
@@ -95,11 +111,11 @@ func walk():
 
 func menu(start=false):
 	freeze("start" if start else "menu")
-	var v=ui.page("Lindenkai   /   Своя лавка")
-	ui.line(v,"Северное побережье     •     Письменный немецкий",17,ui.GOLD)
+	var v=ui.page("Lindenkai" if start else "Пауза")
+	ui.line(v,"С В О Я   Л А В К А      /      Северное побережье",17,ui.GOLD)
 	ui.line(v,goal())
 	if start:
-		ui.line(v,"Идите к вывескам с помощью WASD и мыши. Наведите точку на человека или предмет и нажмите E. В школе подойдите к столу Kurs. Для разговора нужен ChatGPT. Вводите только игровые реплики.",16)
+		ui.line(v,"WASD   идти      Мышь   осмотреться      E   действие      M   карта      Tab   сумка      F1   словарь\nРеплики в разговоре получит ChatGPT. Вводите только игровые фразы.",16)
 	if not start:
 		ui.button(v,"Вернуться    ·    Esc",walk)
 		ui.button(v,"Сохранить",func(): done("Игра сохранена" if save() else "Ошибка записи"))
@@ -109,12 +125,41 @@ func menu(start=false):
 		else: ui.button(v,"Продолжить" if start else "Загрузить с диска",load_game.bind(slot))
 	if FileAccess.file_exists(slot+".bak"): ui.button(v,"Восстановить предыдущую копию",load_game.bind(slot+".bak"))
 	ui.button(v,"Новая игра",confirm_new if has or active else new_game)
-	ui.button(v,"ChatGPT   /   Подключение и расход",account)
+	var tools=ui.row(v)
+	ui.button(tools,"Настройки",settings)
+	ui.button(tools,"Подключение ChatGPT",account)
 	ui.button(v,"Выйти с сохранением" if active else "Выйти",quit_game)
+
+func apply_settings():
+	var scale_ui=float(prefs.get_value("game","text",100))
+	get_window().content_scale_size=Vector2i(1060,roundi(81000/scale_ui))
+	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,float(prefs.get_value("game","volume",75))*.01)))
+	p.MOUSE_SENS=float(prefs.get_value("game","look",.12))
+
+func settings():
+	var v=ui.page("Настройки")
+	for spec in [["volume","Громкость",0,100,5,75],["look","Чувствительность мыши",.03,.32,.01,.12],["text","Размер интерфейса, %",85,120,5,100]]:
+		var label=ui.line(v,spec[1]+"    "+str(prefs.get_value("game",spec[0],spec[5])))
+		var slider=HSlider.new()
+		slider.min_value=spec[2]
+		slider.max_value=spec[3]
+		slider.step=spec[4]
+		slider.value=prefs.get_value("game",spec[0],spec[5])
+		slider.custom_minimum_size.y=30
+		v.add_child(slider)
+		slider.value_changed.connect(func(value):
+			label.text=spec[1]+"    "+str(snappedf(value,.01))
+			prefs.set_value("game",spec[0],value)
+			apply_settings()
+			if spec[0]=="volume": ui.sound()
+			if slot==SLOT: prefs.save(PREFS))
+	ui.button(v,"Переключить полный экран",func():
+		get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN)
+	ui.button(v,"Назад",menu.bind(not active))
 
 func goal():
 	if s.d.opened: return "Лавка открыта. Продавайте изделия на своём прилавке, украшайте дом и берите новые заказы."
-	return "Откройте свою лавку. Выполните заказы любых двух мастеров и обратитесь к Отто в порту. С нуля начните в Schule перед площадью. Курс бесплатный."
+	return "Откройте свою лавку. Выполните заказы любых двух мастеров и обратитесь к Отто в порту. Бесплатные уроки у Иды в Sprachschule, за столом Kurs."
 
 func confirm_new():
 	var v=ui.page("Начать заново?")
@@ -128,7 +173,7 @@ func new_game(variation=-1):
 	active=true
 	arrive()
 	walk()
-	ui.message("Добро пожаловать!   M  ·  план города     Tab  ·  цель")
+	ui.message("Ваш дом прямо перед вами. Справа по улице — школа.   M  ·  карта")
 
 func load_game(path):
 	if not s.restore(path):
@@ -173,8 +218,8 @@ func _process(delta):
 		elapsed=0
 		s.advance(1)
 		sync()
-	if absf(p.position.x)>17 or absf(p.position.z)>14 or p.position.y < -2: arrive()
-	map.focus(p.position)
+	if absf(p.position.x)>41 or absf(p.position.z)>34 or p.position.y < -2: arrive()
+	map.focus(p.position,delta)
 	target=aim()
 	ui.aim.visible=target!=""
 	if target!="":
@@ -211,7 +256,7 @@ func route(event):
 					ray.get_collider().get_child(1).interact(p.player_interaction_component)
 					if mode=="talk": ui.talk.composer.suppress_opener(event)
 			KEY_R:
-				if aim() in Book.PEOPLE: hand_menu(aim())
+				if aim() in Book.PEOPLE and s.is_open(aim()): hand_menu(aim())
 			_: return
 	else: return
 	get_viewport().set_input_as_handled()
@@ -220,15 +265,20 @@ func chat(id):
 	freeze("talk")
 	last=id
 	ui.dialog_panel.show()
+	ui.speech_scroll.scroll_vertical=0
 	ui.talk.open(s,id)
 	map.targets[id].get_meta("tag").hide()
 	var a=map.actors[id]
-	var front=(p.position-a.position).normalized()
+	var front=p.position-a.position
 	front.y=0
-	portrait.position=a.position+front*1.41+Vector3.UP*1.57
+	front=front.normalized()
+	a.rotation.y=atan2(-front.x,-front.z)
+	var sk=a.target_skeleton
+	var eye=sk.get_bone_global_rest(a.SemanticResolver.find(sk,a.SemanticResolver.HEAD)).origin.y
+	portrait.position=a.position+front*1.42+Vector3.UP*(eye+.08)
 	portrait.fov=52
-	portrait.h_offset=473.0/maxf(760,ui.root.size.y)
-	portrait.look_at(a.position+Vector3.UP*(1.37 if a.avatar_path_in_use.ends_with("fallback.vrm") else 1.23))
+	portrait.h_offset=(.5-ui.dialog_panel.anchor_left*.5)*2*1.42*tan(deg_to_rad(26))*ui.root.size.x/ui.root.size.y
+	portrait.look_at(a.position+Vector3.UP*(eye-.21))
 	portrait.current=true
 	a.set_emotion("friendly")
 	a.play_motion("wave","res://assets/animations/motifect/wave_hello.fbx")
@@ -256,6 +306,9 @@ func page(text):
 
 func use(key):
 	if key in Book.PEOPLE:
+		if not s.is_open(key):
+			done("Смена закончилась. Часы работы указаны на карте · M")
+			return
 		chat(key)
 		return
 	if Work.HOSTS.has(key) and not s.is_open(Work.HOSTS[key]):
@@ -289,6 +342,7 @@ func use(key):
 			for take in [false,true]:
 				var stock=s.d.storage if take else s.inventory()
 				ui.line(v,"Сундук" if take else "Сумка",21,ui.GOLD)
+				if stock.is_empty(): ui.line(v,"Пока пусто")
 				for k in stock:
 					ui.button(v,"%s   %s   × %d"%["Забрать" if take else "Положить",item_name(k),stock[k]],store.bind(k,take))
 		"decor":
@@ -427,7 +481,7 @@ func deliver(id,k,n):
 func town_map():
 	var v=page("Линденкай   /   север вверху")
 	v.add_child(preload("plan.gd").new(p.position,p.body.rotation.y))
-	ui.line(v,"Стрелка — вы. Точки — обычные места жителей.",16,ui.GOLD)
+	ui.line(v,"Стрелка — вы. Белые точки — входы. Markt — лавка, Steg — причал.",16,ui.GOLD)
 	ui.line(v,"Отдохнуть до нужного часа можно дома, в кафе и в магазине. Ночью в 22∶00 начинается следующий день.")
 	for row in Book.PEOPLE.values():
 		ui.line(v,"%s    ·    %s    /    %s     %02d–%02d"%[row[0],row[1],row[2],row[3],row[4]])
@@ -436,6 +490,7 @@ func journal():
 	var v=page("Сумка   /   Записи")
 	ui.line(v,goal())
 	ui.line(v,"E — говорить или работать. R — передать вещи жителю. Прицеливайтесь в человека или стол. F1 — словарь. Чтение останавливает часы.")
+	if s.inventory().is_empty(): ui.line(v,"В сумке пока пусто.",18,ui.GOLD)
 	for k in s.inventory(): ui.line(v,item_name(k)+"   × "+str(s.amount(k)),17,ui.GOLD)
 	for id in Book.TRADES:
 		if s.node(id) in ["active","release"]: ui.line(v,Book.PEOPLE[id][0]+"    /    "+s.details(id,true),21)

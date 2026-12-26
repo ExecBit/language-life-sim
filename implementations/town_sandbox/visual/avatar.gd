@@ -21,6 +21,9 @@ var expression_channels: Dictionary = {}
 var expression_presets := {"angry":"morph_1", "fun":"morph_2", "joy":"morph_3", "sorrow":"morph_4", "surprised":"morph_5"}
 var expression_from: Dictionary = {}
 var expression_target: Dictionary = {}
+var pace := 1.36
+var blink := 13
+var blink_due := randf_range(1.0,4.0)
 var expression_tween := 1.0
 
 func _ready() -> void:
@@ -47,6 +50,14 @@ func _ready() -> void:
 			var springs := (load(cache) as PackedScene).instantiate()
 			avatar.add_child(springs)
 			springs.skeleton = springs.get_path_to(target_skeleton)
+	var secondary=avatar.get_node_or_null("VRMSpringBoneController")
+	if secondary and avatar_path_in_use.get_file() in COATS:
+		# Older sample skirts swing through the knees in a fast turn. Follow
+		# the legs via the rig instead, preserving the original hair chains.
+		var keep=secondary.spring_bones.duplicate()
+		for chain in secondary.spring_bones:
+			if "Skirt" in chain.comment or "Skirt" in str(chain.joint_nodes): keep.erase(chain)
+		secondary.spring_bones=keep
 	var face_meshes := avatar.find_children("*", "MeshInstance3D", true, false)
 	for candidate in face_meshes:
 		var mesh_node := candidate as MeshInstance3D
@@ -55,8 +66,30 @@ func _ready() -> void:
 			for shape_index in mesh_node.mesh.get_blend_shape_count():
 				expression_channels["morph_%d" % shape_index] = shape_index
 			break
+	match expression_channels.size():
+		39:
+			expression_presets={"angry":"morph_2","joy":"morph_3","sorrow":"morph_1","fun":"morph_0"}
+			blink=10
+		41:
+			expression_presets={"angry":"morph_0","joy":"morph_2","sorrow":"morph_3","fun":"morph_1"}
+			blink=12
+	var tint=COATS.get(avatar_path_in_use.get_file(),"")
+	if tint!="":
+		for m in face_meshes:
+			for i in m.mesh.get_surface_count():
+				var material=m.get_active_material(i)
+				if not material or "Tops" not in material.resource_name: continue
+				var cloth=material.duplicate()
+				if cloth is StandardMaterial3D: cloth.albedo_color=Color(tint)
+				elif cloth is ShaderMaterial:
+					for param in cloth.shader.get_shader_uniform_list():
+						if param.name in ["lit_color","albedo_color","_Color","color","base_color"]:
+							cloth.set_shader_parameter(param.name,Color(tint))
+				m.set_surface_override_material(i,cloth)
+	if expression_channels.size()==41: pace=1.04
 	var modifier := MirrorRetarget.new()
 	modifier.name = "TownRetarget"
+	modifier.follow_hem=expression_channels.size()==41
 	modifier.bone_pairs = SemanticResolver.build_retarget_pairs(target_skeleton, SemanticResolver.SEMANTIC_ORDER)
 	rig_skeleton.add_child(modifier)
 	# Keep the VRM tree intact so its spring controller retains the original NodePath.
@@ -86,6 +119,8 @@ func _ready() -> void:
 		active_animation_id = "standing"
 		animation_player.play("motion/standing", 0.3))
 	animation_player.play("motion/standing")
+	animation_player.seek(randf()*animation.length,true)
+	animation_player.advance(0)
 	active_animation_id = "standing"
 	set_emotion("neutral")
 
@@ -121,10 +156,16 @@ func fade_expression_to_rest() -> void:
 	expression_tween = 0.0
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(face_mesh) or expression_tween >= 1.0: return
+	if not is_instance_valid(face_mesh): return
+	blink_due-=delta
+	if blink_due<-.18: blink_due=randf_range(2.6,5.1)
+	if blink<expression_channels.size():
+		face_mesh.set_blend_shape_value(blink,clampf(1.-absf(blink_due+.09)/.09,0,1))
+	if expression_tween>=1.: return
 	expression_tween = minf(1.0, expression_tween + delta * 3.0)
 	var blend := smoothstep(0.0, 1.0, expression_tween)
 	for channel in expression_target:
+		if expression_channels[channel]==blink: continue
 		var value := lerpf(float(expression_from[channel]), float(expression_target[channel]), blend)
 		face_mesh.set_blend_shape_value(expression_channels[channel], value)
 
@@ -138,8 +179,23 @@ func play_motion(clip: String, path: String) -> void:
 			if not track.get_subname_count(): continue
 			var bone := str(track.get_subname(0))
 			animation.track_set_path(i, NodePath(skeleton_path + ":" + str(MAP.get(bone, bone))))
-		animation.loop_mode = Animation.LOOP_NONE
+		if clip=="stride":
+			for i in animation.get_track_count():
+				if animation.track_get_type(i)==Animation.TYPE_ROTATION_3D and pace<1.2:
+					var bone_name=str(animation.track_get_path(i).get_subname(0))
+					if bone_name.ends_with("_UpperLeg") or bone_name.ends_with("_LowerLeg"):
+						var rest=rig_skeleton.get_bone_rest(rig_skeleton.find_bone(bone_name)).basis.get_rotation_quaternion()
+						for k in animation.track_get_key_count(i):
+							animation.track_set_key_value(i,k,rest.slerp(animation.track_get_key_value(i,k),.76))
+				if animation.track_get_type(i)!=Animation.TYPE_POSITION_3D: continue
+				var origin:Vector3=animation.track_get_key_value(i,0)
+				for key in animation.track_get_key_count(i):
+					var v:Vector3=animation.track_get_key_value(i,key)
+					animation.track_set_key_value(i,key,Vector3(origin.x,v.y,origin.z))
+		animation.loop_mode = Animation.LOOP_LINEAR if clip=="stride" else Animation.LOOP_NONE
 		library.add_animation(clip, animation)
 		source.free()
 	active_animation_id = clip
 	animation_player.play("motion/" + clip, 0.25)
+
+const COATS={"HairSample_Female.vrm":"ffca91","HairSample_Male.vrm":"af8061","Victoria_Rubin.vrm":"86dcb6","Sendagaya_Shino.vrm":"ffb3a5","Sakurada_Fumiriya.vrm":"b9e8ff"}

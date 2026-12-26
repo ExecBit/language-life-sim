@@ -3,13 +3,13 @@ extends RefCounted
 # Name, role, place, opens, closes, greeting, tip, model profile, accent
 const PEOPLE := {
 	"ida":["Ida","Преподаватель","Schule",7,20,"Guten Tag! Ich bin Ida. Wie heißt du?","Die Schule ist kostenlos. Tom braucht Hilfe.","A","4267ad"],
-	"leni":["Leni","Пекарь","Bäckerei",7,17,"Moin! Ich bin Leni. Hier gibt es Arbeit.","Pia ist am Café. Ben ist am Wasser.","B","bf553f"],
-	"tom":["Tom","Столяр","Werkstatt",8,19,"Hallo! Ich bin Tom. Ich baue Möbel.","Holz ist links. Die Säge ist hinten.","C","916237"],
-	"mila":["Mila","Садовница","Garten",7,18,"Hallo! Ich bin Mila. Ich brauche Hilfe.","Die Rosen sind rot. Die Tulpen sind gelb.","A","bf6485"],
+	"leni":["Leni","Пекарь","Bäckerei",7,17,"Moin! Ich bin Leni. Hier gibt es Arbeit.","Pia ist am Café. Ben ist am Wasser.","HairSample_Female","bf553f"],
+	"tom":["Tom","Столяр","Werkstatt",8,19,"Hallo! Ich bin Tom. Ich baue Möbel.","Holz ist links. Die Säge ist hinten.","HairSample_Male","916237"],
+	"mila":["Mila","Садовница","Garten",7,18,"Hallo! Ich bin Mila. Ich brauche Hilfe.","Die Rosen sind rot. Die Tulpen sind gelb.","Victoria_Rubin","bf6485"],
 	"ben":["Ben","Рыбак","Steg",6,15,"Moin! Der Fisch beißt heute gut.","Otto ist am Hafen. Er hat einen Stand frei.","C","286b8d"],
-	"pia":["Pia","Хозяйка кафе","Café",9,21,"Willkommen! Ich bin Pia. Zeit für Kaffee!","Nika hat Laternen. Ihr Laden ist neben dem Café.","B","37867b"],
-	"otto":["Otto","Смотритель порта","Hafen",8,21,"Guten Tag. Ich bin Otto. Was möchtest du?","Hilf zwei Betrieben. Der Stand kostet zwölf Euro.","C","425479"],
-	"nika":["Nika","Лавочница","Laden",8,21,"Hallo! Ich bin Nika. Was brauchst du?","Bei mir bekommst du eine Laterne für deinen Stand.","A","a14b39"]
+	"pia":["Pia","Хозяйка кафе","Café",9,21,"Willkommen! Ich bin Pia. Zeit für Kaffee!","Nika hat Laternen. Ihr Laden ist neben dem Café.","Sendagaya_Shino","37867b"],
+	"otto":["Otto","Смотритель порта","Hafen",8,21,"Guten Tag. Ich bin Otto. Was möchtest du?","Hilf zwei Betrieben. Der Stand kostet zwölf Euro.","Sakurada_Fumiriya","425479"],
+	"nika":["Nika","Лавочница","Laden",8,21,"Hallo! Ich bin Nika. Was brauchst du?","Bei mir bekommst du eine Laterne für deinen Stand.","b","a14b39"]
 }
 const GOODS := {
 	"bread":["Brot","Brote","хлеб"],"roll":["Brötchen","Brötchen","булочка"],

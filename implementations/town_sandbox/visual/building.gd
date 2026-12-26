@@ -1,0 +1,220 @@
+extends Node3D
+## Hand placed buildings, using a local coordinate frame for each facade.
+const Book=preload("../data/town.gd")
+const Interaction=preload("res://addons/cogito/Components/Interactions/BasicInteraction.gd")
+const Avatar=preload("avatar.gd")
+const WOOD="754639"
+const OAK="bc7744"
+const TRIM="fff0c8"
+const INK="224754"
+const GREEN="468562"
+const GOLD="ffbd54"
+const RED="d24e3e"
+signal interact(key:String)
+var targets={}
+var actors={}
+var rewards={}
+var graphics={}
+var basis_local=Transform3D.IDENTITY
+var sun=DirectionalLight3D.new()
+var env=Environment.new()
+var rng=RandomNumberGenerator.new()
+var lamps=[]
+var display:Node3D
+var decoration:Node3D
+var sign:Label3D
+var current_hour=-1
+
+func loc(x,y,z,angle=0):
+	basis_local=Transform3D(Basis(Vector3.UP,deg_to_rad(angle)),Vector3(x,y,z))
+
+func piece(color,x,y,z,w,h,d,kind="box",rot=Vector3.ZERO):
+	var t=basis_local*Transform3D(Basis.from_euler(rot).scaled_local(Vector3(w,h,d)),Vector3(x,y,z))
+	if not graphics.has(kind): graphics[kind]=[]
+	graphics[kind].append([t,Color(color)])
+
+func orb(color,x,y,z,w,h,d):
+	piece(color,x,y,z,w,h,d,"ball")
+
+func post(color,x,y,z,w,h):
+	piece(color,x,y,z,w,h,w,"pole")
+
+func flush(parent=self):
+	for kind in graphics:
+		var mesh
+		match kind:
+			"box": mesh=BoxMesh.new()
+			"pole","spire":
+				mesh=CylinderMesh.new()
+				mesh.height=1
+				mesh.radial_segments=12
+				if kind=="spire": mesh.top_radius=0
+			"ball":
+				mesh=SphereMesh.new()
+				mesh.radial_segments=10
+				mesh.rings=5
+		var material=StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo=true
+		material.roughness=.92
+		mesh.material=material
+		var m=MultiMesh.new()
+		m.transform_format=MultiMesh.TRANSFORM_3D
+		m.use_colors=true
+		m.mesh=mesh
+		m.instance_count=graphics[kind].size()
+		for i in m.instance_count:
+			m.set_instance_transform(i,graphics[kind][i][0])
+			m.set_instance_color(i,graphics[kind][i][1])
+		var group=MultiMeshInstance3D.new()
+		group.multimesh=m
+		parent.add_child(group)
+	graphics.clear()
+
+func solid(x,y,z,w,h,d,key=""):
+	var body=StaticBody3D.new()
+	body.transform=basis_local*Transform3D(Basis.IDENTITY,Vector3(x,y,z))
+	var hit=CollisionShape3D.new()
+	hit.shape=BoxShape3D.new()
+	hit.shape.size=Vector3(w,h,d)
+	body.add_child(hit)
+	if key!="":
+		body.collision_layer=3
+		targets[key]=body
+		body.set_meta("key",key)
+		var action=Interaction.new()
+		body.add_child(action)
+		action.basic_signal.connect(func(): interact.emit(key))
+	add_child(body)
+	return body
+
+func label(text,x,y,z,size=.006):
+	var l=Label3D.new()
+	l.text=text
+	l.transform=basis_local*Transform3D(Basis.IDENTITY,Vector3(x,y,z))
+	l.font_size=64
+	l.pixel_size=size
+	l.outline_size=9
+	l.outline_modulate=Color("193337")
+	l.modulate=Color(TRIM)
+	add_child(l)
+	return l
+
+func produce(key,x,y,z):
+	match key:
+		"red_lantern","blue_lantern":
+			orb(RED if key=="red_lantern" else "3072ac",0,y+.23,0,.38,.42,.38)
+			post(INK,0,y+.45,0,.27,.06)
+			post(GOLD,0,y+.5,0,.057,.05)
+		"dough": orb(TRIM,x,y+.1,z,.59,.22,.52)
+		"cut":
+			for i in 2: piece(OAK,x,y+.06+i*.098,z,.72,.08,.28)
+		"stem_t","stem_r":
+			for i in 3: piece(GREEN,x,y+.05+i*.04,z,.6,.04,.05)
+			orb(GOLD if key=="stem_t" else RED,x+.28,y+.1,z,.22,.21,.23)
+		"stool":
+			post(OAK,x,y+.35,z,.51,.099)
+			for i in 3: post(WOOD,x+cos(i*2.094)*.17,y+.155,z+sin(i*2.094)*.17,.06,.33)
+		"roll": orb("e39444",x,y+.135,z,.37,.295,.33)
+		"bread":
+			orb("bd662c",x,y+.12,z,.5,.28,.32)
+			for i in 3: piece("ffdc87",x-.1+i*.11,y+.25,z,.046,.026,.13)
+		"box","stool","wood":
+			for i in 3: piece(OAK,x,y+.09+i*.11,z,.55,.1,.51)
+			for i in [-1,1]: piece(WOOD,x+i*.19,y+.19,z+.27,.06,.36,.04)
+		"tulip","rose":
+			for i in 4:
+				post(GREEN,x+i*.09-.14,y+.19,z,.026,.38)
+				orb(RED if key=="rose" else GOLD,x+i*.09-.14,y+.36+sin(i)*.07,z,.17,.22,.18)
+		"fish":
+			orb("729fb6",x,y+.14,z,.54,.22,.19)
+			orb(INK,x+.17,y+.17,z+.076,.045,.045,.04)
+		_:
+			orb(TRIM,x,y+.16,z,.38,.36,.32)
+			post(OAK,x,y+.33,z,.18,.09)
+
+func carry(camera,key):
+	var tray=camera.get_node_or_null("Tray")
+	if tray and tray.get_meta("goods")==key: return
+	if tray:
+		camera.remove_child(tray)
+		tray.queue_free()
+	if key=="": return
+	tray=Node3D.new()
+	tray.name="Tray"
+	tray.set_meta("goods",key)
+	camera.add_child(tray)
+	tray.position=Vector3(.229,-.218,-.46)
+	tray.scale=Vector3.ONE*.245
+	tray.rotation.y=-.35
+	loc(0,0,0)
+	piece(WOOD,0,-.044,0,.89,.075,.68)
+	piece(OAK,0,0,0,.94,.037,.73)
+	produce(key,0,.02,0)
+	flush(tray)
+	for node in tray.get_children(): node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+const ART="res://implementations/town_sandbox/art/"
+const SURFACE=preload("surface.gdshader")
+var library={}
+var materials={}
+func finish(kind,color):
+	var key=str(kind)+color
+	if not key in materials:
+		var mat=ShaderMaterial.new()
+		mat.shader=SURFACE
+		mat.set_shader_parameter("tint",Color(color))
+		mat.set_shader_parameter("kind",kind)
+		materials[key]=mat
+	return materials[key]
+
+func pave(x,y,z,w,d,color,kind):
+	var m=MeshInstance3D.new()
+	m.mesh=PlaneMesh.new()
+	m.mesh.size=Vector2(w,d)
+	m.material_override=finish(kind,color)
+	m.transform=basis_local*Transform3D(Basis.IDENTITY,Vector3(x,y,z))
+	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+
+func house(id):
+	var house_root=load(ART+id+".glb").instantiate()
+	add_child(house_root)
+	house_root.transform=basis_local
+	for m in house_root.find_children("*","MeshInstance3D",true,false):
+		m.material_override=finish(0,"ffffff")
+
+# Positive size is overall width/depth, negative is height. Origin on supporting plane.
+func item(id,x,y,z,size,yaw=0,parent=self):
+	if not library.has(id): library[id]=load(ART+"props/"+id+".glb")
+	var root=Node3D.new()
+	var model=library[id].instantiate()
+	root.add_child(model)
+	var bounds=AABB()
+	for m in root.find_children("*","MeshInstance3D",true,false):
+		for index in m.mesh.get_surface_count():
+			var source=m.mesh.surface_get_material(index)
+			if not source: continue
+			var key=source.resource_name
+			if key in PALETTE:
+				if not materials.has(key):
+					var matte=StandardMaterial3D.new()
+					matte.roughness=.92
+					matte.albedo_color=Color(PALETTE[key])
+					materials[key]=matte
+				m.set_surface_override_material(index,materials[key])
+		var t=m.transform
+		var father=m.get_parent()
+		while father!=root:
+			t=father.transform*t
+			father=father.get_parent()
+		var rect=t*m.get_aabb()
+		bounds=bounds.merge(rect) if bounds.has_surface() else rect
+	var factor=absf(size)/(bounds.size.y if size<0 else maxf(bounds.size.x,bounds.size.z))
+	model.position-=bounds.get_center()-Vector3.UP*bounds.size.y*.5
+	root.transform=basis_local*Transform3D(Basis(Vector3.UP,deg_to_rad(yaw)).scaled(Vector3.ONE*factor),Vector3(x,y,z))
+	parent.add_child(root)
+	return bounds.size*factor
+
+const PALETTE={"wood":"a8653f","woodDark":"6d473a","woodBark":"754734","woodBirch":"cfab7a","woodBarkDark":"533632","woodInner":"dfab57",
+	"leafsFall":"de7a39","leafsDark":"276551","leafsGreen":"6b9845","grass":"6a9842","plant":"498754","carpet":"914344",
+	"carpetWhite":"efc491","carpetDarker":"543141","metal":"264457","colorRed":"d9363f","colorYellow":"fcb932","colorPurple":"855482"}

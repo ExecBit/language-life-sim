@@ -1,0 +1,226 @@
+extends "building.gd"
+const Atlas=preload("../data/atlas.gd")
+var fleet=[]
+var clock=0.
+
+func outdoors():
+	loc(0,0,0)
+	for k in [-1,1]:
+		solid(k*22,-.3,0,36,.6,66)
+		pave(k*22,.008,0,36,66,"c4aea1" if k<0 else "cdbb98",1)
+		solid(k*39.5,2,0,1,4,66)
+		solid(0,2,k*32.5,80,4,1)
+		for edge in [[-25.75,14.5],[-5,17],[20.75,24.5]]:
+			solid(k*4.05,.51,edge[0],.18,1.02,edge[1])
+			piece("807974",k*4,-.78,edge[0],.5,1.76,edge[1])
+			for h in [.39,.87]: piece(INK,k*4,h,edge[0],.086,.072,edge[1])
+			for i in range(ceil(edge[1])):
+				post(INK,k*4,.51,edge[0]-edge[1]*.5+i,.096,1.02)
+	for z in Atlas.BRIDGES:
+		solid(0,-.2,z,8,.4,5)
+		pave(0,.01,z,8,.5*10,"bd8756",2)
+		for side in [-1,1]:
+			solid(0,.52,z+side*2.48,8.05,1.04,.15)
+			bridge(z,side)
+	for i in Atlas.BLOCKS.size():
+		var v=Atlas.BLOCKS[i]
+		solid(v[0],3,v[1],v[2],6,v[3])
+		loc(v[0],0,v[1])
+		house(["a","b","c","b"][i])
+		loc(0,0,0)
+	rim()
+	water()
+	harbour()
+	linden()
+	trade_street()
+	flush()
+
+func bridge(z,k):
+	var rail=z+k*2.46
+	for h in [.14,.98]:
+		piece("82503c",0,h,rail,8.44,.13,.23)
+	for i in range(-9,10): piece(INK,i*.44,.53,rail,.064,.83,.08)
+	piece("553a32",0,-.17,rail,8.39,.45,.28)
+	for j in [-1,1]:
+		piece("6b5551",j*3.94,.04,rail,.44,2.38,.49)
+		piece(GOLD,j*3.94,1.24,rail,.5,.09,.55)
+		item("lantern",j*3.94,1.29,rail,-.47)
+		piece("79462f",j*3.16,-.64,rail,.28,2.22,.31,"box",Vector3(0,0,j*.84))
+
+func rim():
+	# Side and rear streets continue behind the garden walls.
+	for k in [-1,1]:
+		loc(39*k,0,0,-k*90)
+		piece("a4553f",0,.89,0,66,1.78,.44)
+		piece("e5c28c",0,1.8,0,66,.19,.56)
+		for j in range(-5,6):
+			piece("713c32",j*6,.96,0,.68,2,.61)
+			piece(TRIM,j*6,1.99,0,.79,.12,.77)
+			item("tree-oak-dark" if j%2 else "tree-oak",j*6,0,-2,-rng.randf_range(4.5,8.23),j*27)
+		for j in range(-2,3):
+			loc(k*(49+abs(j)*.74),-.5,j*14,-k*90)
+			house(["a","b","c"][posmod(j,3)])
+	loc(0,0,0)
+	piece("91584b",0,1.4,-32,80,2.81,.55)
+	piece(TRIM,0,2.86,-32,80,.15,.62)
+	for j in range(-4,5):
+		item("tree-pinerounda",j*8.95,0,-34,-rng.randf_range(6.,10.),j*68)
+		orb("548578",j*15,-2,-53,43,rng.randf_range(21.,41.),35)
+	# Wharves at the water's edge
+	for k in [-1,1]:
+		piece(WOOD,k*21.6,-.64,32,35.6,1.31,.53)
+		for j in range(18):
+			post(WOOD,k*(4.4+j*2),-.21,31.9,.37,2.31)
+			post(INK,k*(4.4+j*2),.87,31.9,.399,.15)
+		for h in [.39,.71]: piece(INK,k*21.4,h,31.9,34,.069,.069)
+		pave(k*21.59,.026,29,35.1,6,"ae7954",2)
+		for j in range(7):
+			item("rock-largea" if j%2 else "rock-largec",k*(13+j*6),-1.42,61+sin(j)*6,8+j*.42)
+	for j in range(-4,5):
+		orb("497680",j*22,-3,94,46,rng.randf_range(13,31),23)
+	flush()
+
+func water():
+	var ocean=MeshInstance3D.new()
+	ocean.mesh=PlaneMesh.new()
+	ocean.mesh.size=Vector2(256,209)
+	ocean.position=Vector3(0,-1.07,42)
+	ocean.material_override=ShaderMaterial.new()
+	ocean.material_override.shader=preload("tide.gdshader")
+	ocean.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ocean)
+	for b in [["boat-sail-a",27,39,9,-66],["boat-sail-b",-19,49,12,25],["boat-row-large",-1.56,13,4,0],
+			["boat-fishing-small",15,36,6.1,80],["boat-row-large",2,-8,3.8,9],["buoy",0,38,1.4,0],["buoy",-4,38,1.4,0]]:
+		item(b[0],b[1],-1.29,b[2],b[3],b[4])
+		fleet.append(get_child(-1))
+	loc(-8,-1.13,44)
+	post("58545a",0,.26,0,8.7,1.34)
+	for i in 7: post("da4c38" if i%2 else "fce5b5",0,1.52+i*1.72,0,4.87-i*.36,1.73)
+	post(INK,0,12.88,0,4.25,.36)
+	post("ffcf74",0,14.05,0,2.05,2.02)
+	for j in 12:
+		post(INK,sin(j*PI/6)*1.01,14,cos(j*PI/6)*1.01,.087,2.19)
+		post(INK,sin(j*PI/6)*1.94,13.43,cos(j*PI/6)*1.94,.074,.81)
+	post(INK,0,15,0,3.16,.22)
+	piece("a7392d",0,15.92,0,3.39,1.84,3.39,"spire")
+	post(INK,0,16.9,0,.088,1.89)
+	loc(0,0,0)
+	flush()
+
+func _process(dt):
+	clock+=dt
+	for i in fleet.size():
+		var boat=fleet[i]
+		boat.position.y=-1.29+sin(clock*1.76+i)*.053
+		boat.rotation.z=.034*sin(clock+i)
+
+func harbour():
+	loc(-6,0,24,180)
+	solid(0,.61,0,3.2,1.22,1,"stall")
+	piece(WOOD,0,.52,0,3.34,.991,1)
+	for i in 13: piece(OAK,(i-6)*.25,.53,.52,.225,.84,.062)
+	piece("cb884c",0,.99,0,3.53,.1,1.16)
+	for j in [-1,1]:
+		post(WOOD,j*1.48,1.3,0,.14,2.6)
+		post(GOLD,j*1.48,2.42,0,.18,.26)
+	flush()
+	for i in 9: piece(INK if i%2 else TRIM,(i-4)*.42,2.63,0,.42,.13,1.97,"box",Vector3(.18,0,0))
+	piece(INK,0,2.45,.97,3.78,.5,.08)
+	sign.transform=basis_local*Transform3D(Basis.IDENTITY,Vector3(0,2.46,1.03))
+	sign.font_size=64
+	sign.pixel_size=.0041
+	item("lantern",-1.48,1.71,.19,-.7,0,display)
+	for i in 5: produce(["bread","box","rose","roll","tulip"][i],(i-2)*.55,1.04,0)
+	flush(display)
+	loc(0,0,0)
+	solid(22,.6,26,1.6,1.2,1,"fish")
+	var fish_height=item("table",22,.04,26,1.72).y
+	item("barrel-open",23.41,.03,26,-1.09)
+	item("fish",22,.04+fish_height,26,.76,42)
+	for pos in [[-13,25],[-23,25],[-32,25],[31,24]]:
+		loc(pos[0],0,pos[1],180)
+		var food=pos[0]==-23
+		solid(0,.56,0,4.18,1.12,1.86)
+		var h=item("tablecloth",0,.03,0,2.57).y+.03
+		item("barrel",-1.83,.04,.05,-1.1)
+		item("box-open",1.94,.04,0,.86)
+		for i in range(-2,3):
+			item((["pie","loaf","cake","loaf-round","loaf-baguette"] if food else ["bag","pear","apple","honey","cheese"])[i+2],i*.45,h,0,.375,i*18)
+		for k in [-1,1]: post(WOOD,k*1.46,1.35,0,.13,2.7)
+		for i in range(-4,5):
+			var tint=TRIM if i%2 else (RED if food else GREEN)
+			piece(tint,i*.39,2.73,0,.39,.11,2.78,"box",Vector3(.14,0,0))
+			piece(tint,i*.39,2.41,1.36,.39,.24,.065)
+		flush()
+	loc(0,0,0)
+	for pt in [[6,30],[8,29],[12,30],[-12,30],[-24,29],[35,29]]:
+		item("box",pt[0],.04,pt[1],1.22,pt[0])
+		item("barrel",pt[0]+1.27,.04,pt[1],-.95)
+		solid(pt[0]+.49,.62,pt[1],2.42,1.24,1.22)
+	item("fountain-round-detail",-18,.021,19,3.87)
+	solid(-18,.69,19,3.5,1.38,3.5)
+
+func lamp(x,z):
+	post(INK,x,1.41,z,.096,2.82)
+	post(INK,x,.32,z,.32,.64)
+	for h in [.68,2.74]: post(GOLD,x,h,z,.19,.12)
+	item("lantern",x,2.78,z,-.75)
+	solid(x,1.62,z,.33,3.24,.33)
+	var bulb=OmniLight3D.new()
+	bulb.position=basis_local*Vector3(x,2.71,z)
+	bulb.light_color=Color("ffd083")
+	bulb.omni_range=6.7
+	add_child(bulb)
+	lamps.append(bulb)
+
+func linden():
+	for pt in [[-33,-20],[-20,-19.8],[-29,-11.8],[-8,-11.4],[-6,-20],[-37,1],[-25,-1],[-18,4],[-31,3.3],[-19.4,12],[-37,15],
+			[7,-20],[19,-22],[34,-16],[7,2],[20,12],[32,5],[36,20],[-36,22],[-10,23],[10,24]]:
+		loc(pt[0],0,pt[1])
+		item(["tree-oak","tree-detailed-fall","tree-detailed"][posmod(pt[0],3)],0,.02,0,-rng.randf_range(5.81,7.87),pt[0]*35)
+		solid(0,1,0,1.54,2,1.54)
+		post("af7856",0,.126,0,1.93,.246)
+		post("674d3d",0,.237,0,1.73,.062)
+		for i in 9:
+			item("grass-leafs",sin(i*2.1)*.52,.245,cos(i*2.1)*.52,.54,i*41)
+			if i%2: item("flower-purplea" if pt[0]<0 else "flower-reda",sin(i*2.1)*.54,.26,cos(i*2.1)*.54,-.48)
+		flush()
+	loc(0,0,0)
+	for pt in [[-24,-19],[-4.72,-12],[-4.67,2],[-4.67,17],[-32,16],[4.62,9],[4.64,-19],[19,-12],[24,4],[12,25],[29,25],[-16,22]]:
+		lamp(pt[0],pt[1])
+	for pt in [[-31,-12,0],[-13,-11,0],[-32.99,2.55,180],[24,19,180],[-25,29,180]]:
+		item("bench",pt[0],.04,pt[1],2.56,pt[2])
+		solid(pt[0],.5,pt[1],2.46,1,.69)
+	for q in Atlas.PLACES:
+		var v=Atlas.PLACES[q]
+		basis_local=Atlas.frame(q)
+		for k in [-1,1]:
+			var x=k*(v[3]*.25+1)
+			var z=v[4]*.5
+			piece("8b513a",x,.56,z+.45,2.25,.39,.44)
+			for i in range(-3,4):
+				item("flower-yellowb" if i%2 else "flower-reda",x+i*.29,.75,z+.48,-.41)
+			solid(x,.48,z+.45,2.25,.96,.53)
+		flush()
+
+func trade_street():
+	loc(0,0,0)
+	for x in [-22,-31]:
+		var y=item("tableround",x,.03,16.8,1.25).y+.03
+		item("plate-dinner",x,y,16.8,.33)
+		for i in [-1,1]:
+			item("chaircushion",x+i*1.08,.04,16.8,-1,-i*90)
+			item("cup-coffee",x+i*.27,y,16.8,.26,i*90)
+		solid(x,.54,16.8,2.94,1.08,1.45)
+	for x in [23,31]:
+		for z in [-17.96,-19.63]:
+			piece("674937",x,.25,z,3.3,.51,1.21)
+			solid(x,.38,z,3.3,.76,1.21)
+			for i in range(-3,4):
+				item("flower-purplea" if x==23 else "flower-yellowb",x+i*.41,.51,z,-.59,i*18)
+	item("cart-high",16.3,.02,-18.84,2.5,33)
+	solid(16.3,.63,-18.84,2.1,1.26,2.1)
+	for i in 4:
+		item("box",23.04,.02,-8.51+i*.72,.72)
+		item("tree-log",22.81,.74,-8.51+i*.72,.71)
+	solid(23,.64,-7.41,.8,1.28,2.98)
