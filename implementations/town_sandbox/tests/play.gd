@@ -1,0 +1,317 @@
+extends Node3D
+## End-to-end test fixture. No debug entry points in the shipped scene.
+var g=preload("../town.tscn").instantiate()
+var args=OS.get_cmdline_user_args()
+var dir="res://implementations/town_sandbox/.local/b/"
+var failed=false
+
+func _ready():
+	g.slot="user://lindenkai_test.save"
+	add_child(g)
+	run.call_deferred()
+
+func pause(t=.18):
+	await get_tree().create_timer(t).timeout
+
+func shot(name):
+	if DisplayServer.get_name()=="headless": return
+	await pause(.35)
+	get_viewport().get_texture().get_image().save_png(dir+name+".png")
+
+func check(x,msg):
+	print("CHECK " if x else "FAIL ",msg)
+	if not x:
+		failed=true
+		get_tree().quit(1)
+
+func key(k):
+	var e=InputEventKey.new()
+	e.physical_keycode=k
+	e.keycode=k
+	e.pressed=true
+	Input.parse_input_event(e)
+	await get_tree().process_frame
+	e=e.duplicate()
+	e.pressed=false
+	Input.parse_input_event(e)
+	await pause(.09)
+
+func point(id,delta=Vector3(0,0,2.1)):
+	var t=g.map.targets[id].global_position
+	g.p.position=Vector3(t.x,.82,t.z)+delta
+	g.p.velocity=Vector3.ZERO
+	g.p.body.rotation.y=atan2(delta.x,delta.z)
+	g.p.head.rotation.x=atan2(t.y-1.54,delta.length())
+	await pause(.28)
+	check(g.aim()==id,"aim "+id+" got "+str(g.aim())+" "+str(g.p.camera.global_position))
+
+func run():
+	if "lifecycle" in args:
+		await lifecycle()
+		return
+	if "places" in args:
+		await pause(2)
+		g.new_game(1)
+		await pause(.7)
+		for id in ["mila","stem_t","bind","otto","ben","nika"]:
+			await go(id)
+			print("TEST ",id," ",g.mode," ",g.ui.talk.cloud.problem)
+			if g.mode!="walk": await key(KEY_ESCAPE)
+		get_tree().quit(int(failed))
+		return
+	if "live" in args:
+		await play(int(args[-1]))
+		return
+	await pause(1)
+	await shot("menu")
+	g.new_game(0)
+	await pause(1)
+	await shot("walk")
+	await point("leni")
+	await shot("near")
+	await key(KEY_E)
+	check(g.mode=="talk","E "+g.mode)
+	await shot("talk")
+	await key(KEY_F1)
+	check(g.ui.help_panel.visible,"F1")
+	await shot("dict")
+	await key(KEY_ESCAPE)
+	await key(KEY_F2)
+	check(g.ui.help_panel.visible,"F2")
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	check(g.mode=="walk","return")
+	await point("flour")
+	await key(KEY_E)
+	check(g.s.amount("flour")==1,"flour")
+	await point("mix",Vector3(.4,0,1.9))
+	await key(KEY_E)
+	check(g.s.amount("dough")==1,"dough")
+	check(g.save(),"save %.2f ms"%g.save_ms)
+	g.load_game(g.slot)
+	check(g.s.amount("dough")==1,"restore")
+	if not failed: print("PASS smoke")
+	get_tree().quit(int(failed))
+
+func click(prefix):
+	for b in g.ui.main.find_children("*","Button",true,false):
+		if b.is_visible_in_tree() and b.text.begins_with(prefix):
+			b.pressed.emit()
+			await pause(.06)
+			return
+	check(false,"button "+prefix)
+
+func go(id,k=KEY_E):
+	var delta=Vector3(0,0,1.94)
+	if id in ["saw","join","wood","tom"]: delta=Vector3(-1.85,0,0)
+	if id in ["stem_t","stem_r","bind","mila"]: delta=Vector3(1.9,0,0)
+	if id in ["pia","ben","otto","nika","stall"]: delta=Vector3(0,0,-1.95)
+	if id=="saw": delta.z=.62
+	if id=="bind": delta.z=-.42
+	await point(id,delta)
+	await key(k)
+
+func say(act,phrase,expected):
+	var t=g.ui.talk
+	check(g.mode=="talk" and t.cloud.available,"speaking "+act+" mode="+g.mode+" "+t.cloud.problem)
+	for i in t.menu.item_count:
+		if t.menu.get_item_metadata(i)==act: t.menu.select(i)
+	t.composer.phrase.grab_focus()
+	t.composer.phrase.text=phrase
+	await key(KEY_ENTER)
+	await key(KEY_ENTER)
+	var response=await t.finished
+	var record=response[0]
+	print("LIVE ",phrase," ",response[1]," ",t.speech.text)
+	check(not record.is_empty() and g.s.node(t.npc)==expected,"node "+expected+" got "+g.s.node(t.npc))
+	await pause(.17)
+
+func job(id,n):
+	await go(id)
+	if n==1 and id=="mila":
+		await say("ask_work","Gibt es hier Arbeit für mich?","brief")
+		await say("decline","Den Auftrag möchte ich ablehnen.","start")
+	if n==0:
+		await say("ask_work","Hast du Arbeit für mich?","brief")
+	else:
+		await say("offer","Ich würde dir gern helfen.","brief")
+	await say("ask_who","Für wen denn?" if n else "Für wen?","terms")
+	await shot("terms")
+	await key(KEY_ESCAPE)
+	await go(id)
+	await say("yes","Ja, gern.","active")
+	await key(KEY_ESCAPE)
+	await produce(id)
+
+func produce(id):
+	var o=g.s.d.people[id].order
+	check(g.save(),"contract save %.2f ms"%g.save_ms)
+	g.load_game(g.slot)
+	check(g.s.node(id)=="active","reload contract")
+	for i in int(o.qty):
+		match id:
+			"leni":
+				if not g.s.amount("flour"): await go("flour")
+				await go("mix")
+				await go("oven")
+				await click_recipe("oven",o.item)
+			"tom":
+				await go("wood")
+				await go("saw")
+				await click_recipe("saw","cut")
+				await go("join")
+				await click_recipe("join",o.item)
+			"mila":
+				await go("stem_t" if o.item=="tulip" else "stem_r")
+				await go("bind")
+				await click_recipe("bind",o.item)
+		check(g.s.amount(o.item)==i+1,"made "+o.item)
+	await go(o.to,KEY_R)
+	await shot("delivery")
+	await click(str(int(o.qty)))
+	check(g.s.node(id)=="paid","paid "+id)
+
+func click_recipe(station,item):
+	var recipes=g.Work.RECIPES[station]
+	for i in recipes.size():
+		if recipes[i][1]==item:
+			var buttons=g.ui.main.find_children("*","Button",true,false)
+			if station=="saw":
+				var blade=g.ui.main.find_children("*","HSlider",true,false)[0]
+				for tick in 11:
+					blade.value=tick
+					if not buttons[i].disabled: break
+				check(not buttons[i].disabled,"blade aligned")
+			buttons[i].pressed.emit()
+			await pause(.07)
+			return
+	check(false,item)
+
+func play(n):
+	await pause(2)
+	if not g.ui.talk.cloud.available: await g.ui.talk.cloud.refresh()
+	g.new_game(n)
+	await pause(.55)
+	if "continue" in args:
+		g.load_game(g.slot)
+		check(g.s.node("leni")=="active" and g.s.d.seed==n,"resume active")
+		await produce("leni")
+	elif n==0:
+		await go("lessons")
+		await click("01")
+		await shot("lesson")
+		await click("Juri")
+		check(g.s.d.lessons.get("0")==1,"lesson")
+		await key(KEY_ESCAPE)
+		await go("flour")
+		check(g.s.amount("flour")==1,"found first")
+		await job("leni",n)
+		await job("tom",n)
+	else:
+		await job("mila",n)
+		await job("leni",n)
+	check(g.s.d.badges.size()==2,"two trades")
+	await go("otto")
+	await say("want_stand","Ich möchte einen Marktstand." if not n else "Kann ich einen Stand mieten?","sign")
+	await say("name","Ich heiße Elin." if not n else "Mein Name ist Yara.","hour")
+	await say("ask_time","Wann soll ich kommen?","date")
+	if not n: await say("set_time","Ich komme um 18 Uhr.","date")
+	await say("set_time","Ich komme um %d Uhr."%g.s.d.hour,"confirm")
+	await say("yes","Ja.","permit")
+	await key(KEY_ESCAPE)
+	await go("nika")
+	if n and "continue" in args:
+		await say("request","Ich habe eine blaue Laterne.","start")
+		await say("request","Gib mir zwei rote Laternen.","start")
+		check(not g.s.amount("blue_lantern") and not g.s.amount("red_lantern"),"presence and amount")
+	await say("request","Gib mir bitte eine rote Laterne." if not n else "Könnte ich eine blaue Laterne bekommen?","issued")
+	check(g.s.amount(g.s.d.lamp)==1,"lamp")
+	await key(KEY_ESCAPE)
+	await go("bed")
+	await click(str(g.s.d.hour)+"∶")
+	await go("stall")
+	await click(g.item_name(g.s.d.lamp))
+	check(g.s.d.opened,"opened")
+	await shot("open")
+	await key(KEY_ESCAPE)
+	check(g.save(),"final save %.2f ms"%g.save_ms)
+	g.load_game(g.slot)
+	check(g.s.d.opened and g.mode=="walk","sandbox")
+	await shot("won")
+	if not failed: print("PASS route ",n)
+	get_tree().quit(int(failed))
+
+func lifecycle():
+	g.new_game(0)
+	await pause(.7)
+	await key(KEY_M)
+	await shot("map")
+	await key(KEY_ESCAPE)
+	await go("mila")
+	var t=g.ui.talk
+	check(t.composer.phrase.text=="","opener suppressed")
+	t.composer.prefix.grab_focus()
+	t.composer.prefix.text="Arb"
+	t.composer.update_matches("Arb")
+	await key(KEY_SPACE)
+	check(t.composer.phrase.text=="Arbeit","autocomplete")
+	await shot("mila")
+	t.composer.phrase.text="Test"
+	var old_time=g.s.d.minute
+	await key(KEY_F1)
+	await shot("words")
+	var field=g.ui.overlay.find_children("*","LineEdit",true,false)[0]
+	check(g.ui.overlay.find_children("*","Label",true,false).size()>200,"full glossary")
+	for q in ["вежливая","фонарь","Laternen"]:
+		field.text=q
+		field.text_changed.emit(q)
+		check(g.ui.overlay.find_children("*","Label",true,false).size()>1,"lookup "+q)
+	await shot("lookup")
+	check(g.s.d.minute==old_time,"clock paused")
+	await key(KEY_ESCAPE)
+	t.cloud.file="user://missing_town_session"
+	t.cloud.available=true
+	t.composer.send()
+	check(t.composer.phrase.text=="Test" and t.status.text.contains("Не применено"),"transport failure keeps draft")
+	var fixture={"id":"old","revision":g.s.revision,"text":"Test","choice":"ask_work"}
+	var response={"meaning":{"act":"ask_work","actor":"player","status":"clear","negated":false,"missing":[],"modality":"question"}}
+	t.ticket=fixture
+	t.abort()
+	t.receive("old",response)
+	check(g.s.d.history.is_empty(),"cancel stale")
+	t.ticket=fixture
+	await key(KEY_ESCAPE)
+	await go("tom")
+	t.receive("old",response)
+	check(g.s.d.history.is_empty() and g.s.d.draft.mila=="Test","switch stale")
+	await shot("tom")
+	t.ticket=fixture
+	g.s.advance(1)
+	t.receive("old",response)
+	check(g.s.d.history.is_empty(),"revision stale")
+	await key(KEY_ESCAPE)
+	await go("otto")
+	await shot("otto")
+	await key(KEY_ESCAPE)
+	await go("flour")
+	await shot("tray")
+	await go("wood")
+	await go("saw")
+	await shot("saw")
+	await click_recipe("saw","cut")
+	check(g.s.amount("cut")==1,"sawn")
+	g.save()
+	await go("leni")
+	t.ticket=fixture
+	await key(KEY_ESCAPE)
+	g.load_game(g.slot)
+	t.receive("old",response)
+	check(g.s.d.history.is_empty() and g.s.amount("flour")==1,"load stale")
+	await go("leni")
+	t.ticket=fixture
+	await key(KEY_ESCAPE)
+	g.new_game(1)
+	t.receive("old",response)
+	check(g.s.d.history.is_empty() and g.s.amount("flour")==0,"new stale")
+	if not failed: print("PASS lifecycle")
+	get_tree().quit(int(failed))

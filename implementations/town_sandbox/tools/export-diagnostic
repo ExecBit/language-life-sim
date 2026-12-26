@@ -2,6 +2,7 @@
 set -eu
 cd -- "$(dirname -- "$0")/.."
 staging=$(mktemp -d "$PWD/.local/probe.XXXXXXXX")
+trap 'rm -rf -- "$staging"' EXIT
 scene=implementations/town_sandbox/diagnostic
 mkdir -p "$staging/$scene" .local/export
 cp diagnostic/probe.{gd,tscn} .local/probe.glb "$staging/$scene/"

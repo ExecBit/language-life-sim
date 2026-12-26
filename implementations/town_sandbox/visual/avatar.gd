@@ -39,8 +39,10 @@ func _ready() -> void:
 		push_warning("Selected avatar is unavailable; Town diagnostic selected AvatarSample_C.")
 	var avatar := (load(avatar_path_in_use) as PackedScene).instantiate()
 	target_skeleton = avatar.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	if not avatar.has_node("VRMSpringBoneController") and FileAccess.file_exists(avatar_path_in_use):
-		var cache := "res://implementations/town_sandbox/.local/" + FileAccess.get_sha256(avatar_path_in_use) + ".scn"
+	if not avatar.has_node("VRMSpringBoneController"):
+		var cache := "res://implementations/town_sandbox/runtime_springs/" + avatar_path_in_use.get_file() + ".scn"
+		if not ResourceLoader.exists(cache) and FileAccess.file_exists(avatar_path_in_use):
+			cache = "res://implementations/town_sandbox/.local/" + FileAccess.get_sha256(avatar_path_in_use) + ".scn"
 		if ResourceLoader.exists(cache):
 			var springs := (load(cache) as PackedScene).instantiate()
 			avatar.add_child(springs)

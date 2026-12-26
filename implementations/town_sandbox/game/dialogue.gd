@@ -1,0 +1,147 @@
+extends VBoxContainer
+
+signal changed
+signal finished(record:Dictionary,metrics:Dictionary)
+signal reference
+const Book = preload("../data/town.gd")
+var composer = preload("composer.gd").new()
+var cloud = preload("cloud.gd").new()
+var state
+var npc := ""
+var ticket := {}
+var session := 0
+var serial := 0
+var heading := Label.new()
+var speech := Label.new()
+var menu := OptionButton.new()
+var status := Label.new()
+var cancel := Button.new()
+var note := Label.new()
+var started := 0
+var previous_line := ""
+
+func _ready():
+	add_theme_constant_override("separation",10)
+	add_child(cloud)
+	cloud.completed.connect(receive)
+	cloud.refreshed.connect(func():
+		if ticket.is_empty() and npc!="": plan())
+	add_child(heading)
+	heading.add_theme_color_override("font_color",Color("ffcb81"))
+	heading.add_theme_font_size_override("font_size",22)
+	add_child(speech)
+	speech.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	speech.add_theme_font_size_override("font_size",24)
+	add_child(note)
+	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	add_child(menu)
+	menu.item_selected.connect(func(_i): composer.phrase.grab_focus())
+	add_child(composer)
+	composer.submitted.connect(send)
+	composer.help_requested.connect(func(): reference.emit())
+	var row=HBoxContainer.new()
+	add_child(row)
+	row.add_child(status)
+	status.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(cancel)
+	cancel.text="Отмена"
+	cancel.pressed.connect(abort)
+	hide()
+
+func open(s,id):
+	close()
+	state=s
+	npc=id
+	show()
+	heading.text=Book.PEOPLE[id][0]+"   /   "+Book.PEOPLE[id][1]
+	if state.node(id) in ["terms","release","confirm"]:
+		state.d.people[id].last=state.renew_question(id)
+	note.text="Выберите намерение. Решает смысл написанного."
+	composer.clear()
+	composer.phrase.text=state.d.draft.get(id,"")
+	composer.phrase.caret_column=composer.phrase.text.length()
+	redraw()
+	plan()
+	composer.phrase.grab_focus()
+
+func plan():
+	status.text="ChatGPT   ·   "+(cloud.model+"   /   запросов с подключения  "+str(cloud.used) if cloud.available else cloud.problem)
+	cancel.hide()
+
+func redraw():
+	speech.text=state.d.people[npc].last
+	menu.clear()
+	var actions=state.options(npc)
+	if state.pending.get("kind")=="meaning": actions=["yes","no"]+actions
+	for act in actions:
+		menu.add_item(Book.LABEL[act])
+		menu.set_item_metadata(menu.item_count-1,act)
+	menu.select(0)
+
+func abort():
+	ticket={}
+	cloud.cancel()
+	composer.set_busy(false)
+	menu.disabled=false
+	cancel.hide()
+	if npc!="":
+		if state.pending.get("kind")=="meaning":
+			state.d.people[npc].last=previous_line
+		state.clear_question()
+		redraw()
+		status.text="Отменено. Черновик сохранён. Чтобы вернуть вопрос, попросите повторить."
+		composer.phrase.grab_focus()
+
+func close():
+	session+=1
+	if npc!="":
+		state.d.draft[npc]=(composer.phrase.text+" "+composer.prefix.text).strip_edges()
+		abort()
+		npc=""
+		composer.release()
+	hide()
+
+func send(text:String):
+	if not ticket.is_empty() or npc=="": return
+	state.d.draft[npc]=text
+	if not cloud.available:
+		plan()
+		await cloud.refresh()
+		if npc!="" and ticket.is_empty(): plan()
+		return
+	serial+=1
+	var id="%d:%s:%d:%d:%d" % [session,npc,serial,state.revision,Time.get_ticks_usec()]
+	ticket={"id":id,"revision":state.revision,"text":text,"choice":menu.get_item_metadata(menu.selected)}
+	composer.set_busy(true)
+	menu.disabled=true
+	cancel.show()
+	started=Time.get_ticks_msec()
+	status.text="ChatGPT   ·   "+cloud.model+"   /   Ждём ответ…"
+	cloud.submit(state.request_data(npc,text,id))
+
+func receive(id,result):
+	if ticket.get("id")!=id: return
+	var t=ticket
+	ticket={}
+	composer.set_busy(false)
+	menu.disabled=false
+	cancel.hide()
+	composer.phrase.grab_focus()
+	if result.has("error") or t.revision!=state.revision or not state.is_open(npc):
+		status.text="Не применено · "+str(result.get("error","Состояние изменилось"))
+		if cloud.available: status.text+="   /   Enter — повторить"
+		finished.emit({},result)
+		return
+	if state.pending.get("kind")!="meaning": previous_line=state.d.people[npc].last
+	var record=state.submit(npc,t.text,t.choice,result.meaning)
+	note.text="Вы · "+t.text
+	if record.answer.begins_with("Das kann"): note.text+="   /   Здесь так сделать нельзя"
+	if result.meaning.status=="unsupported": note.text+="   /   Попробуйте одну просьбу по теме"
+	state.d.draft.erase(npc)
+	composer.clear()
+	redraw()
+	plan()
+	result.ms=Time.get_ticks_msec()-started
+	changed.emit()
+	finished.emit(record,result)

@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Build a personal Linux pack from an explicit subset, in a disposable SSD project."""
+from pathlib import Path
+import hashlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+V = Path(__file__).resolve().parents[1]
+ROOT = V.parents[1]
+REL = V.relative_to(ROOT)
+LOCAL = V / ".local"
+PUBLIC = "--fallback" in sys.argv
+DEST = LOCAL / ("fallback" if PUBLIC else "linux")
+MOTIONS = ["drink_from_cup", "wave_hello", "bow_greeting", "EmotesSocial/talk_animate_hands",
+           "Locomotion/idle_neutral"]
+PRESET = """[preset.0]
+name="Linux"
+platform="Linux"
+runnable=true
+export_filter="all_resources"
+include_filter=""
+exclude_filter=""
+[preset.0.options]
+binary_format/architecture="x86_64"
+binary_format/embed_pck=false
+"""
+
+
+def build(stage):
+    def copy(path):
+        source=ROOT / path
+        if source.is_symlink() or not source.resolve().is_relative_to(ROOT):
+            raise ValueError(path)
+        target=stage / path
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(source,target)
+        return target
+
+    files=subprocess.check_output(["git","ls-files","-z","addons"],cwd=ROOT).decode().split("\0")
+    for path in filter(None,files):
+        if ".local" in Path(path).parts:
+            raise ValueError(path)
+        target=copy(path)
+        # Three editor-only icons are LFS pointers in the repository snapshot.
+        if target.suffix==".svg" and target.read_bytes().startswith(b"version https://git-lfs"):
+            target.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="6" fill="teal"/></svg>')
+    copy("default_bus_layout.tres")
+    for folder in ["game","visual","data"]:
+        for script in (V/folder).glob("*.gd"):
+            copy(script.relative_to(ROOT))
+    copy(REL/"town.tscn")
+    copy(REL/"tests/package.gd")
+    for clip in MOTIONS:
+        path="assets/animations/motifect/"+clip+".fbx"
+        copy(path)
+        copy(path+".import")
+    models=[Path("assets/characters/anna.vrm"),Path("assets/characters/fallback.vrm")]
+    if not PUBLIC and (V/"local_models/b.vrm").exists():
+        models.append(REL/"local_models/b.vrm")
+    for model in models:
+        src=copy(model)
+        if (ROOT / (str(model)+".import")).exists():
+            copy(str(model)+".import")
+        cache=LOCAL/(hashlib.sha256(src.read_bytes()).hexdigest()+".scn")
+        if cache.exists():
+            springs=stage/REL/"runtime_springs"
+            springs.mkdir(exist_ok=True)
+            shutil.copyfile(cache,springs/(src.name+".scn"))
+    cfg=(ROOT/"project.godot").read_text().splitlines()
+    settings={"config/name":'"Lindenkai"', "run/main_scene":'"res://'+REL.as_posix()+'/town.tscn"',
+              "run/max_fps":"45", "config/features":'PackedStringArray("4.7", "GL Compatibility")'}
+    with (stage/"project.godot").open("w") as f:
+        for line in cfg:
+            k=line.partition("=")[0]
+            print(k+"="+settings[k] if k in settings else line,file=f)
+    (stage/"export_presets.cfg").write_text(PRESET)
+    out=stage/"bin"
+    out.mkdir()
+    engine=[V/"tools/engine","--headless","--path",stage]
+    for args in [["--import"],["--export-release","Linux",out/"Lindenkai.x86_64"]]:
+        start=time.monotonic()
+        subprocess.run(engine+args,check=True)
+        print(args[0],round(time.monotonic()-start,2),"seconds",flush=True)
+    pack=(out/"Lindenkai.pck").read_bytes()
+    for marker in (b"session.json",b"auth.json",b"bridge/account.py",b"refresh_token",
+                   b"lesefluss",b"implementations/dormitory/",b"private/astera",b"communication_lab/"):
+        if marker in pack:
+            raise ValueError("unexpected content: "+marker.decode())
+    DEST.mkdir(exist_ok=True)
+    for artifact in out.iterdir():
+        artifact.replace(DEST/artifact.name)
+    print("PASS Linux",len(pack),"bytes",len(models),"profiles")
+
+
+if __name__=="__main__":
+    LOCAL.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=LOCAL,prefix="staging-") as directory:
+        build(Path(directory))

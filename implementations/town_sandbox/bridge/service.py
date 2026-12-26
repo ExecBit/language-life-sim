@@ -11,6 +11,8 @@ from urllib.request import build_opener, ProxyHandler, Request
 from urllib.error import HTTPError
 
 import account
+import meaning
+import signal
 
 Problem = account.Problem
 FIELDS = {
@@ -47,7 +49,7 @@ def validate(frame):
     return frame
 
 
-def read_stream(stream, cancelled, start):
+def read_stream(stream, cancelled, start, validator=validate):
     for line in stream:
         if cancelled.is_set() or time.monotonic() - start > 70:
             raise Problem("cancelled or timed out")
@@ -72,7 +74,7 @@ def read_stream(stream, cancelled, start):
                 raise Problem("missing unique output")
             usage = {k:v for k,v in (response.get("usage") or {}).items()
                      if k in ("input_tokens","output_tokens","total_tokens") and type(v) is int}
-            return dict(meaning=validate(json.loads(texts[0])), usage=usage, model=response["model"],
+            return dict(meaning=validator(json.loads(texts[0])), usage=usage, model=response["model"],
                         ms=round(1000*(time.monotonic()-start)))
     raise Problem("stream ended without response.completed")
 
@@ -95,21 +97,28 @@ def dispatch(profile, route, body, cancel):
     if route == "refresh":
         profile.access(renew=True)
         return dict(rotations=profile.data["rotations"])
-    if route != "interpret":
+    if route not in ("interpret","turn"):
         raise Problem("unknown operation")
-    if set(body) != {"text"} or type(body["text"]) is not str or not 1 <= len(body["text"].strip()) <= 280:
-        raise Problem("invalid utterance")
+    if route == "turn":
+        data = meaning.check_context(body)
+        guide, validator = meaning.INSTRUCTIONS, meaning.validate
+    else:
+        if set(body) != {"text"} or type(body["text"]) is not str or not 1 <= len(body["text"].strip()) <= 280:
+            raise Problem("invalid utterance")
+        data, guide, validator = body, GUIDE, validate
     if not d.get("model") or d["model"] not in profile.catalog():
         raise Problem("selected model unavailable")
-    payload = dict(model=d["model"], instructions=GUIDE, store=False, stream=True,
-                   input=[dict(role="user",content=json.dumps(body,ensure_ascii=False))])
+    payload = dict(model=d["model"], instructions=guide, store=False, stream=True,
+                   input=[dict(role="user",content=json.dumps(data,ensure_ascii=False))])
     if cancel.is_set():
         raise Problem("cancelled")
     profile.save(used=d["used"]+1)
     start = time.monotonic()
     try:
         with account.request(account.API+"/responses",payload,profile.access(),timeout=60) as stream:
-            result = read_stream(stream,cancel,start)
+            result = read_stream(stream,cancel,start,validator)
+        if route == "turn":
+            result["id"] = body["id"]
         if result["model"] != d["model"]:
             raise Problem("unexpected response model: "+result["model"])
         return dict(result, used=profile.data["used"])
@@ -131,8 +140,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type","application/json")
         self.send_header("Content-Length",str(len(encoded)))
         self.send_header("Cache-Control","no-store")
-        self.end_headers()
-        self.wfile.write(encoded)
+        try:
+            self.end_headers()
+            self.wfile.write(encoded)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # The game detached or cancelled.
 
     def do_POST(self):
         srv = self.server
@@ -141,16 +153,25 @@ class Handler(BaseHTTPRequestHandler):
                                               ("Bearer "+srv.secret).encode())):
             return self.reply(403,{"error":"forbidden"})
         if self.path == "/cancel":
-            srv.cancel.set()
-            return self.reply(200,{"cancelled":True})
+            size = int(self.headers.get("Content-Length","0"))
+            if not 0 < size <= 256:
+                return self.reply(400,{"error":"bad id"})
+            target = json.loads(self.rfile.read(size)).get("id","")
+            with srv.guard:
+                matched = srv.turn_id == target
+                if matched:
+                    srv.cancel.set()
+            return self.reply(200,{"cancelled":matched})
         if not srv.busy.acquire(False):
             return self.reply(409,{"error":"busy"})
         try:
-            srv.cancel.clear()
             length = int(self.headers.get("Content-Length","0"))
-            if not 0 < length <= 4096:
+            if not 0 < length <= 16384:
                 raise Problem("invalid request size")
             body = json.loads(self.rfile.read(length))
+            with srv.guard:
+                srv.cancel.clear()
+                srv.turn_id = body.get("id","")
             result = dispatch(srv.profile,self.path[1:],body,srv.cancel)
             self.reply(200,result)
         except Exception as exc:
@@ -158,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
                 srv.profile.save(paused=True)
             self.reply(400,{"error":str(exc) if isinstance(exc,Problem) else type(exc).__name__})
         finally:
+            with srv.guard:
+                srv.turn_id = None
             srv.busy.release()
 
 
@@ -167,6 +190,9 @@ def serve(profile):
         server.endpoint = "127.0.0.1:"+str(server.server_port)
         server.secret = secrets.token_urlsafe(36)
         server.busy = threading.Lock()
+        server.guard = threading.Lock()
+        server.turn_id = None
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
         server.cancel = threading.Event()
         session = account.HOME / "session.json"
         account.store(session.name,dict(endpoint=server.endpoint,secret=server.secret))
