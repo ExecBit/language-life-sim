@@ -1,0 +1,33 @@
+#!/bin/bash
+set -eu
+cd -- "$(dirname -- "$0")/.."
+staging=$(mktemp -d "$PWD/.local/probe.XXXXXXXX")
+scene=implementations/town_sandbox/diagnostic
+mkdir -p "$staging/$scene" .local/export
+cp diagnostic/probe.{gd,tscn} .local/probe.glb "$staging/$scene/"
+cat > "$staging/project.godot" <<EOF
+config_version=5
+[application]
+config/name="Town Stage A"
+run/main_scene="res://$scene/probe.tscn"
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+EOF
+cat > "$staging/export_presets.cfg" <<EOF
+[preset.0]
+name="Linux"
+platform="Linux"
+runnable=true
+export_filter="all_resources"
+include_filter=""
+exclude_filter=""
+[preset.0.options]
+binary_format/architecture="x86_64"
+binary_format/embed_pck=false
+EOF
+tools/engine --headless --path "$staging" --import
+tools/engine --headless --path "$staging" --export-release Linux "$PWD/.local/export/probe.x86_64"
