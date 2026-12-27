@@ -179,6 +179,13 @@ func play_motion(clip: String, path: String) -> void:
 			if not track.get_subname_count(): continue
 			var bone := str(track.get_subname(0))
 			animation.track_set_path(i, NodePath(skeleton_path + ":" + str(MAP.get(bone, bone))))
+			if clip in ["wave","talk"] and bone in ["Spine1","Spine2","Chest","Neck2","Head"] and animation.track_get_type(i)==Animation.TYPE_ROTATION_3D:
+				var idle=library.get_animation("standing")
+				var ref=idle.find_track(animation.track_get_path(i),Animation.TYPE_ROTATION_3D)
+				if ref!=-1:
+					var stance:Quaternion=idle.track_get_key_value(ref,0)
+					for key in animation.track_get_key_count(i):
+						animation.track_set_key_value(i,key,stance.slerp(animation.track_get_key_value(i,key),.39))
 		if clip=="stride":
 			for i in animation.get_track_count():
 				if animation.track_get_type(i)==Animation.TYPE_ROTATION_3D and pace<1.2:

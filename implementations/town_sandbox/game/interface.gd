@@ -71,8 +71,8 @@ func _ready():
 	hud_label(bar,.024,.059)
 	hud_label(tip,.5,.95)
 	tip.hide()
-	hud_label(aim,.5,.805)
-	hud_label(toast,.5,.902)
+	hud_label(aim,.5,.842)
+	hud_label(toast,.5,.939)
 	hud_label(cross,.5,.5)
 	cross.text="•"
 	cross.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
@@ -120,8 +120,8 @@ func fit():
 	talk.custom_minimum_size.x=0
 	dialog_panel.anchor_left=maxf(.38,.96-734/maxf(root.size.x,1))
 	dialog_panel.anchor_right=.96
-	dialog_panel.anchor_top=.075
-	dialog_panel.anchor_bottom=.925
+	dialog_panel.anchor_top=.149
+	dialog_panel.anchor_bottom=.851
 
 func frame(a,b,c,d):
 	var p=PanelContainer.new()
@@ -186,9 +186,14 @@ func page(title:String,help=false):
 	empty(v)
 	if help: help_panel.show()
 	else: panel.show()
+	if not help:
+		var cover=title=="Lindenkai" and root.size.x>1190
+		panel.anchor_left=.047 if cover else .18
+		panel.anchor_right=.53 if cover else .82
+
 	var top=row(v)
 	top.add_child(preload("seal.gd").new())
-	var h=line(top,title,36,LIGHT)
+	var h=line(top,title,53 if title=="Lindenkai" else 36,LIGHT)
 	h.add_theme_font_override("font",book)
 	h.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	var rule=ColorRect.new()
@@ -204,6 +209,12 @@ func message(text):
 	toast.show()
 
 func _process(_delta):
+	if panel.visible and root.size.y>0:
+		# Use the actual localized, wrapped text height. Long lists still scroll.
+		var total=main.get_combined_minimum_size().y+61.
+		var share=clampf(total/root.size.y,.28,.84)
+		panel.anchor_top=(1.-share)*.5
+		panel.anchor_bottom=1.-panel.anchor_top
 	toast.visible=until>Time.get_ticks_msec()
 
 func sound(freq=680.0):

@@ -34,6 +34,7 @@ func outdoors():
 	linden()
 	trade_street()
 	flush()
+	promenade()
 
 func bridge(z,k):
 	var rail=z+k*2.46
@@ -163,7 +164,12 @@ func lamp(x,z):
 	post(INK,x,1.41,z,.096,2.82)
 	post(INK,x,.32,z,.32,.64)
 	for h in [.68,2.74]: post(GOLD,x,h,z,.19,.12)
-	item("lantern",x,2.78,z,-.75)
+	post(INK,x,2.82,z,.36,.15)
+	post("ffcf77",x,3.083,z,.31,.44)
+	for i in 6:
+		post(INK,x+.153*sin(i*PI/3),3.08,z+.153*cos(i*PI/3),.028,.45)
+	piece(INK,x,3.44,z,.52,.33,.52,"spire")
+	orb(GOLD,x,3.65,z,.087,.13,.087)
 	solid(x,1.62,z,.33,3.24,.33)
 	var bulb=OmniLight3D.new()
 	bulb.position=basis_local*Vector3(x,2.71,z)
@@ -173,10 +179,10 @@ func lamp(x,z):
 	lamps.append(bulb)
 
 func linden():
-	for pt in [[-33,-20],[-20,-19.8],[-29,-11.8],[-8,-11.4],[-6,-20],[-37,1],[-25,-1],[-18,4],[-31,3.3],[-19.4,12],[-37,15],
-			[7,-20],[19,-22],[34,-16],[7,2],[20,12],[32,5],[36,20],[-36,22],[-10,23],[10,24]]:
+	for pt in [[-33,-20],[-20,-18.96],[-29,-11.8],[-8,-11.4],[-6,-19.13],[-37,1],[-25,-1],[-18,4],[-31,3.05],[-19.4,12],[-37,15],
+			[7,-19.21],[19,-22],[34,-16],[7,2],[20,12],[32,5],[36,20],[-36,22],[-10,23],[10,24]]:
 		loc(pt[0],0,pt[1])
-		item(["tree-oak","tree-detailed-fall","tree-detailed"][posmod(pt[0],3)],0,.02,0,-rng.randf_range(5.81,7.87),pt[0]*35)
+		item(["tree-oak","tree-detailed-fall","tree-detailed"][posmod(pt[0],3)],0,.02,0,-rng.randf_range(5.54,6.41),pt[0]*35)
 		solid(0,1,0,1.54,2,1.54)
 		post("af7856",0,.126,0,1.93,.246)
 		post("674d3d",0,.237,0,1.73,.062)
@@ -188,8 +194,18 @@ func linden():
 	for pt in [[-24,-19],[-4.72,-12],[-4.67,2],[-4.67,17],[-32,16],[4.62,9],[4.64,-19],[19,-12],[24,4],[12,25],[29,25],[-16,22]]:
 		lamp(pt[0],pt[1])
 	for pt in [[-31,-12,0],[-13,-11,0],[-32.99,2.55,180],[24,19,180],[-25,29,180]]:
-		item("bench",pt[0],.04,pt[1],2.56,pt[2])
-		solid(pt[0],.5,pt[1],2.46,1,.69)
+		loc(pt[0],0,pt[1],pt[2])
+		for k in [-1,1]:
+			for j in [-1,1]: post(INK,k*.81,.266,.235*j,.067,.5)
+			piece(INK,k*.81,.76,-.246,.073,.61,.077)
+			piece(INK,k*.81,.66,.01,.067,.071,.585)
+			post(INK,k*.81,.567,.236,.055,.219)
+			piece(INK,k*.81,.429,0,.082,.08,.54)
+		for j in 4:
+			piece("b0623a",0,.48,j*.133-.196,2.26,.051,.118)
+			if j<3: piece("ac5734",0,.67+j*.148,-.288,2.23,.113,.065)
+		solid(0,.52,0,2.22,1.04,.61)
+		flush()
 	for q in Atlas.PLACES:
 		var v=Atlas.PLACES[q]
 		basis_local=Atlas.frame(q)
@@ -223,3 +239,45 @@ func trade_street():
 		item("box",23.04,.02,-8.51+i*.72,.72)
 		item("tree-log",22.81,.74,-8.51+i*.72,.71)
 	solid(23,.64,-7.41,.8,1.28,2.98)
+
+func promenade():
+	loc(0,0,0)
+	# Brick drainage channels and a brass inlay at either entrance to the two bridges.
+	for k in [-1,1]:
+		for z in [-18.35,-13.65,3.91,8.07]:
+			var center=18 if z<0 else 13
+			var width=27 if z<0 else 17
+			piece("906955",k*center,.014,z,width,.009,.245)
+			for i in width:
+				piece("d6af87",k*(center-width*.5+i+.5),.022,z,.96,.01,.087)
+		piece("b38464",k*4.86,.02,0,.29,.02,62.8)
+		for z in Atlas.BRIDGES:
+			post("c59a51",k*5,.031,z,1.02,.022)
+			post(INK,k*5,.045,z,.89,.008)
+			for j in range(4):
+				piece(TRIM,k*5,.051,z,.052,.007,.77 if j%2==0 else .58,"box",Vector3(0,j*PI/4,0))
+	flush()
+	# Short, sagging strands of signal flags over the port. No collision at head height.
+	for v in [[-15,23,-7.8,24],[-32,24,-22,24],[13,26,23,26]]:
+		var span=Vector2(v[2]-v[0],v[3]-v[1])
+		loc(v[0],0,v[1],-rad_to_deg(span.angle()))
+		var length=span.length()
+		for x in [0,length]:
+			post(WOOD,x,2.23,0,.132,4.46)
+			orb(GOLD,x,4.47,0,.19,.19,.19)
+			solid(x,2.23,0,.18,4.46,.18)
+		for i in 16:
+			var t=(i+.5)/16.
+			var y=4.34-.72*sin(t*PI)
+			var slope=-.72*PI*cos(t*PI)/length
+			piece(WOOD,t*length,y,0,length/15.14,.033,.036,"box",Vector3(0,0,slope))
+			if i in [0,15]: continue
+			var col=[TRIM,RED,GOLD,"2e8992"][i%4]
+			for j in 7:
+				piece(col,t*length,y-.035-j*.058,j*.015,length*.049*(1.-j/7.),.061,.026,"box",Vector3(0,0,slope))
+		flush()
+	loc(0,0,0)
+	for pos in [[-30,15,-58],[26,18,-65],[-65,23,-4],[74,17,7],[32,19,77],[-44,16,67]]:
+		for i in range(-3,4):
+			orb("fffaea",pos[0]+i*3.1,pos[1],pos[2]+sin(i)*3,12.25,8.-1.4*absf(i),10.18)
+	flush()

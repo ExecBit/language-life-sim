@@ -145,7 +145,9 @@ func submit(id:String,text:String,choice:String,frame:Dictionary) -> Dictionary:
 	elif frame.status!="clear" or not missing.is_empty() or act=="unknown":
 		reply="Was genau meinst du? Bitte sag es noch einmal."
 	elif act in ["yes","no"]:
-		if not valid_question or (act=="yes" and frame.negated):
+		if valid_question and old.kind=="contract" and act=="yes" and not frame.negated and not matches_order(frame,p.order):
+			reply=renew_question(id)
+		elif not valid_question or (act=="yes" and frame.negated):
 			reply="Welche Frage meinst du?"
 		elif old.kind=="meaning":
 			if act=="yes":
@@ -157,6 +159,10 @@ func submit(id:String,text:String,choice:String,frame:Dictionary) -> Dictionary:
 		reply="Wie heißt du?"
 	elif frame.negated and act not in ["lack","decline"]:
 		reply="In Ordnung. Dann nicht."
+	# A promise that answers an open work proposal can be the same speech
+	# act as assent. Still check explicitly stated goods, party and count.
+	elif act=="commit" and valid_question and old.kind=="contract" and choice=="yes" and before=="terms":
+		reply=resolve(id,act,frame,effects)
 	elif act=="claim_delivery":
 		reply="Zeig mir bitte die Sachen."
 	elif act=="help":
@@ -301,6 +307,7 @@ func handover(person:String,item:String,qty:int) -> String:
 		p.friend+=1
 		d.people[person].friend+=1
 		d.deliveries[person]=item
+		d.people[person]["received"]=qty
 		d.people[person].last="Danke für die Lieferung!"
 		var reward := "Danke! +%d €" % o.price
 		event(id,"handover","Danke für deine Arbeit!",["give:"+item,"to:"+person,"pay:"+str(o.price)])

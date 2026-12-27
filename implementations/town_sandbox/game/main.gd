@@ -180,6 +180,7 @@ func new_game(variation=-1):
 	ui.message("Ваш дом прямо перед вами. Справа по улице — школа.   M  ·  карта")
 
 func load_game(path):
+	var reload_at=Time.get_ticks_usec()
 	if not s.restore(path):
 		ui.line(ui.main,"Не удалось прочитать файл. Выберите другую копию.")
 		return
@@ -192,6 +193,7 @@ func load_game(path):
 		p.head.rotation.x=pos[4]
 	walk()
 	ui.message("С возвращением!")
+	if slot!=SLOT: print("RESUME ms ",(Time.get_ticks_usec()-reload_at)/1000.)
 
 func save():
 	if not active: return true
@@ -225,6 +227,8 @@ func _process(delta):
 		sync()
 	if absf(p.position.x)>41 or absf(p.position.z)>34 or p.position.y < -2: arrive()
 	map.focus(p.position,delta)
+	var place=map.Atlas.at(p.position)
+	ui.tip.text=map.Atlas.quarter(p.position) if place.is_empty() else map.SPOTS[place][5]
 	target=aim()
 	ui.aim.visible=target!=""
 	if target!="":

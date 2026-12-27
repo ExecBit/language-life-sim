@@ -67,7 +67,9 @@ tools/export-diagnostic
 - Анимации Motifect, [Locomotion](https://motifect.itch.io/motifect-locomotion-motion-pack), [Daily Life](https://motifect.itch.io/motifect-daily-life-motion-pack), [Emotes & Social](https://motifect.itch.io/motifect-emotes-social-motion-pack). Используются внутри проекта, без отдельной раздачи сырого набора. Общий риг drink_from_cup, idle_neutral, walk_forward, wave_hello, talk_animate_hands, point_at_opponent, bow_greeting. [Локальные контрольные суммы файлов](resources.sha256) проверяются из корня репозитория через `sha256sum -c implementations/town_sandbox/docs/resources.sha256`. Это идентификация файлов из Git.
 - Адаптированы отдельные файлы того же проекта `game/characters/{lab_npc_visual,lab_mirror_retarget,semantic_bone_resolver}.gd` из Communication Lab `9974b96929ce2de633f43e2a3914bb574a9d7fc9`. Импорта других реализаций во время работы нет. Для VRM 0, импортированных без контроллера волос, штатный парсер VRM 2.5.9 готовит отдельный локальный кеш по SHA-256. Повторить springs.gd после замены моделей. Импорты, производные, снимки, сборка и журналы остаются вне Git. Проверка не даёт разрешения публиковать личную сборку.
 
-## Состав Lindenkai
+## Состав Lindenkai до перепланировки
+
+Историческая запись для 4d0272b. Обновлённый [состав двубережного города](ART.md) включает личные профили, лицензии и исходники архитектуры.
 
 | Составляющая | Происхождение и режим |
 | --- | --- |

@@ -13,7 +13,7 @@ ROOT = V.parents[1]
 REL = V.relative_to(ROOT)
 LOCAL = V / ".local"
 PUBLIC = "--fallback" in sys.argv
-DEST = LOCAL / ("fallback" if PUBLIC else "linux")
+DEST = LOCAL / ("fallback" if PUBLIC else "candidate" if "--candidate" in sys.argv else "linux")
 MOTIONS = ["drink_from_cup", "wave_hello", "bow_greeting", "EmotesSocial/talk_animate_hands",
            "Locomotion/idle_neutral","Locomotion/walk_forward","Locomotion/idle_looking_around",
            "pick_up_object_table","present_to_audience","nod_yes","shake_head_no"]

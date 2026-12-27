@@ -64,16 +64,23 @@ func refresh(s):
 		targets[id].get_meta("tag").visible=working
 		var r=rewards[id]
 		var key=s.d.deliveries.get(id,"")
-		if r.get_meta("last","")!=key:
-			r.set_meta("last",key)
+		var count=clampi(int(s.d.people[id].get("received",1)),1,3)
+		var receipt=key+str(count)
+		if r.get_meta("last","")!=receipt:
+			r.set_meta("last",receipt)
 			for child in r.get_children(): child.queue_free()
 			if key!="":
-				loc(PEOPLE[id][0]-1.46,0,PEOPLE[id][1]+1.58,0)
-				post(OAK,0,.27,0,.55,.54)
-				produce(key,0,.54,0)
+				var place=PEOPLE[id]
+				loc(place[0]+(1.88 if id!="ben" else -2.12),0,place[1]+1.43)
+				var w=.62*count+.14
+				for leg in [-1,1]:
+					piece(WOOD,leg*(w/2-.13),.36,0,.071,.68,.44)
+				piece(OAK,0,.74,0,w,.098,.71)
+				for i in count:
+					produce(key,.62*(i-(count-1)*.5),.79,0)
 				flush(r)
 		r.visible=key!=""
-	var h=int(s.d.minute/60)
+	var h=float(s.d.minute)/60.
 	var day=clampf(minf(h-5,22-h)*.28,0,1)
 	for glow in lamps: glow.visible=day<.64
 	env.fog_light_color=Color("657e98").lerp(Color("fceacf"),day)
@@ -102,7 +109,7 @@ func focus(eye,dt=0.):
 		var pt=stops[0 if habit.stop==1 else 1]
 		var goal=m if habit.stop%2==0 else m+rot*Vector3(pt[0],0,pt[1])
 		var dir=goal-a.position
-		var close=distance<3.12
+		var close=distance<3.56
 		if close:
 			dir=eye-a.position
 		elif not habit.move:
@@ -197,6 +204,18 @@ func furnish():
 	flush()
 
 func rooms(id,w,d):
+	for k in [-1,1]:
+		var sill=d*.5-.24
+		var point=k*(w*.25+.72)
+		piece(OAK,point,2.12,sill,1.49,1.26,.089)
+		piece("f7da99",point,2.12,sill-.05,1.37,1.14,.04)
+		piece(SPOTS[id][6],point,2.13,sill-.083,1.26,.96,.031)
+		var heading=SPOTS[id][5] if k<0 else "Lindenkai"
+		var board=label(heading,point,2.30,sill-.11,.00226)
+		board.rotate_object_local(Vector3.UP,PI)
+		piece(GOLD,point,2.07,sill-.104,.84,.026,.025)
+		for j in [-1,0,1]:
+			piece(TRIM,point+j*.17,1.904,sill-.11,.067,.067,.029,"box",Vector3(0,0,PI*.25))
 	var back=-d*.5+.64
 	for side in [-1,1]:
 		item("pottedplant",side*(w*.5-.86),.045,d*.5-.84,-1.23)
@@ -320,7 +339,18 @@ func station(key,x,z):
 					label("Kurs",x,y+.14,z+.402,.003)
 				"wood","saw","join":
 					for i in 3: piece(OAK,x,y+.044+i*.09,z,.44 if rot else 1.51,.086,1.51 if rot else .44)
-					if not rot: item("tool-hammer" if key=="join" else "tool-axe",x,y+.27,z,-.48,15)
+					if key=="join": item("tool-hammer",x,y+.27,z,-.48,15)
+					if key=="saw":
+						# Upright backsaw in a guide, a brass spine, tooth line and grip.
+						piece("b7c8c8",x-.06,y+.415,z,.85,.21,.023)
+						piece("cc994d",x-.06,y+.526,z,.89,.031,.039)
+						for i in 18:
+							piece("859599",x-.465+i*.046,y+.307,z,.029,.045,.02,"box",Vector3(0,0,.58))
+						for k in [-1,1]:
+							piece(WOOD,x+.49,y+.405+k*.094,z,.28,.053,.069)
+							piece(WOOD,x+.49+k*.113,y+.405,z,.054,.21,.068)
+							piece(INK,x-.31,y+.352,z+.047*k,.063,.151,.062)
+							piece(GOLD,x+.386,y+.421,z+k*.036,.023,.023,.01)
 				"flour":
 					for i in [-1,0,1]: item("bag",x,y,z+i*.47,-.54)
 				"mix":

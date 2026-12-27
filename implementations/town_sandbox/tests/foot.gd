@@ -20,7 +20,29 @@ func run(game):
 	await click("Новая игра")
 	await delay(.55)
 	if "movie" in args: RenderingServer.frame_post_draw.connect(record)
-	if "route" in args or "drill" in args: await journey()
+	if "perf" in args:
+		last_frame=Time.get_ticks_usec()
+		await layout()
+		await visit("home")
+		await interact("bed")
+		await click("19∶")
+		await visit("ida")
+		await interact("ida")
+		await delay(1.7)
+		await key(KEY_ESCAPE)
+		await save_reload()
+		await visit("nika")
+		await interact("nika")
+		await delay(1.65)
+		await key(KEY_ESCAPE)
+		await visit("stall")
+		await key(KEY_TAB)
+		await delay(1)
+		await key(KEY_ESCAPE)
+		await visit("home")
+		measure()
+	elif "screens" in args: await screens()
+	elif "route" in args or "drill" in args: await journey()
 	else:
 		last_frame=Time.get_ticks_usec()
 		await layout()
@@ -44,6 +66,8 @@ var last_frame=0
 var timings=[]
 var previous=0
 var captured=0
+var peak=-100.0
+var foot_peak=-100.0
 func record():
 	var ms=Time.get_ticks_msec()
 	if ms-previous<65 or ms-started>116000: return
@@ -54,14 +78,17 @@ func record():
 
 func _process(_dt):
 	if last_frame==0: return
+	peak=maxf(peak,AudioServer.get_bus_peak_volume_left_db(0,0))
+	foot_peak=maxf(foot_peak,AudioServer.get_bus_peak_volume_left_db(1,0))
 	var t=Time.get_ticks_usec()
-	if g.mode=="walk": timings.append((t-last_frame)/1000.)
+	if g.ui.talk.ticket.is_empty(): timings.append((t-last_frame)/1000.)
 	last_frame=t
 
 func measure():
 	last_frame=0
 	if timings.is_empty(): return
 	timings.sort()
+	print("AUDIO bus peak dB ",peak," SFX ",foot_peak)
 	var total=timings.reduce(func(a,b): return a+b)
 	print("MEASURE ",get_window().size," frames ",timings.size()," seconds ",total*.001," mean fps ",1000.*timings.size()/total," median ms ",timings[timings.size()/2]," p95 ",timings[int(.95*timings.size())]," p99 ",timings[int(.99*timings.size())]," worst ",timings.back())
 	var file=FileAccess.open("/proc/self/status",FileAccess.READ)
@@ -274,14 +301,18 @@ func interact(id,k=KEY_E):
 	var body=g.map.targets[id]
 	var pt=body.global_position
 	if actor:
-		if pt.distance_to(g.p.camera.global_position)>2.79:
-			var offset=g.p.position-pt
-			offset.y=0
-			var approach_point=pt+offset.normalized()*1.97
-			await walk(approach_point.x,approach_point.z)
-			side="resident"
-		pt=body.global_position+Vector3.UP*.34
-	await face(pt)
+		for attempt in 3:
+			pt=body.global_position
+			if pt.distance_to(g.p.camera.global_position)>2.65:
+				var offset=g.p.position-pt
+				offset.y=0
+				var approach_point=pt+offset.normalized()*1.87
+				await walk(approach_point.x,approach_point.z)
+				side="resident"
+			await face(body.global_position+Vector3.UP*.34)
+			if g.aim()==id: break
+	else:
+		await face(pt)
 	if g.aim()!=id:
 		await shot("miss-"+id)
 		print("DEBUG ",pt," ",g.p.camera.global_position," ",g.ray.get_collision_point()," ",g.p.head.rotation.x," ",g.ray.get_collider())
@@ -300,7 +331,7 @@ func typed(words):
 		if "movie" in args: await delay(.044)
 	await delay(.1)
 
-func say(act,words,next):
+func say(act,words,next,can_confirm=true):
 	var talk=g.ui.talk
 	for i in talk.menu.item_count:
 		if talk.menu.get_item_metadata(talk.menu.selected)==act: break
@@ -327,6 +358,11 @@ func say(act,words,next):
 	print("TURN ",turns," ",record.id," ",act," ",record.act," ",record.to," ",result.ms," ",result.usage.total_tokens," ",record.effects," used ",result.used)
 	await delay(.4)
 	await shot("answer-"+act)
+	if record.to!=next and can_confirm and g.s.pending.get("kind")=="meaning":
+		var proposal=g.s.pending.extra.act
+		if proposal==act or (act=="yes" and proposal=="commit"):
+			await say("yes","Ja.",next,false)
+			return
 	check(record.to==next,"expected "+next)
 
 func order(id,refuse):
@@ -343,7 +379,7 @@ func order(id,refuse):
 	await say("ask_who","Für wen denn?" if alternate else "Für wen?","terms")
 	await key(KEY_ESCAPE)
 	await interact(id)
-	await say("yes","Ja, gern.","active")
+	await say("yes","Ja, gern." if not alternate else "Ja.","active")
 	await key(KEY_ESCAPE)
 	await save_reload()
 	check(g.s.node(id)=="active","saved order")
@@ -362,7 +398,9 @@ func save_reload():
 	await click("Сохранить")
 	await delay(.17)
 	await key(KEY_ESCAPE)
+	var stamp=Time.get_ticks_usec()
 	await click("Загрузить с диска")
+	print("RESUME click including 200ms driver poll ",(Time.get_ticks_usec()-stamp)*.001)
 	await delay(.28)
 	check(g.mode=="walk","reload")
 	print("SAVE ",g.save_ms)
@@ -470,6 +508,7 @@ func journey():
 	await say("set_time","Ich komme um %d Uhr."%hour,"confirm")
 	await say("yes","Ja.","permit")
 	await key(KEY_ESCAPE)
+	await save_reload()
 	await visit("nika")
 	await interact("nika")
 	var lamp=g.s.d.lamp
@@ -477,6 +516,7 @@ func journey():
 	await say("request","Gib mir bitte eine "+colour+" Laterne.","issued")
 	check(g.s.amount(lamp)==1,"correct lamp")
 	await key(KEY_ESCAPE)
+	await save_reload()
 	var sample=g.s.window_goods()[0]
 	await craft(sample,1)
 	await visit("nika")
@@ -499,3 +539,49 @@ func journey():
 	await shot("sales")
 	await key(KEY_ESCAPE)
 	print("LEDGER ",turns," turns ",tokens," tokens")
+
+func screens():
+	await key(KEY_ESCAPE)
+	await click("Настройки")
+	await shot("options")
+	var sliders=g.ui.main.find_children("*","HSlider",true,false)
+	for i in 3:
+		var b=sliders[i].get_global_rect()
+		await press_at(b.position+b.size*Vector2(.94 if i==2 else .26,.5))
+		await delay(.16)
+	await shot("enlarged")
+	print("OPTIONS ",g.p.MOUSE_SENS," ",AudioServer.get_bus_volume_db(0)," ",get_window().content_scale_size)
+	await click("Назад")
+	await click("Подключение")
+	await shot("account")
+	await key(KEY_ESCAPE)
+	await key(KEY_TAB)
+	await shot("empty-bag")
+	await key(KEY_ESCAPE)
+	await visit("ida")
+	await interact("ida")
+	await typed("Käse und Brot. ".repeat(17))
+	await shot("long")
+	await key(KEY_F1)
+	await typed("фонарь")
+	await shot("lookup")
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	await interact("ida")
+	check(g.ui.talk.composer.phrase.text.length()>250,"long draft")
+	await key(KEY_F2)
+	await shot("graph")
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	await visit("home")
+	await interact("bed")
+	await click("19∶")
+	await shot("room-night")
+	await visit("nika")
+	await shot("street-night")
+	await interact("nika")
+	await delay(1.56)
+	await shot("night-talk")
+	await key(KEY_ESCAPE)
+	await visit("stall")
+	await shot("night-market")

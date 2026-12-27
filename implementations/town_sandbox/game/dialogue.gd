@@ -19,6 +19,7 @@ var cancel := Button.new()
 var note := Label.new()
 var started := 0
 var previous_line := ""
+var recap=Label.new()
 
 func _ready():
 	add_theme_constant_override("separation",10)
@@ -67,6 +68,12 @@ func _ready():
 	row.add_child(cancel)
 	cancel.text="Отмена"
 	cancel.pressed.connect(abort)
+	add_child(recap)
+	recap.add_theme_font_size_override("font_size",16)
+	recap.add_theme_color_override("font_color",Color("acd1cd"))
+	recap.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	recap.max_lines_visible=4
+	recap.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	hide()
 
 func open(s,id):
@@ -92,6 +99,12 @@ func plan():
 
 func redraw():
 	speech.text=state.d.people[npc].last
+	recap.text=""
+	for i in range(state.d.history.size()-1,-1,-1):
+		var past=state.d.history[i]
+		if past.id==npc and past.answer!=speech.text:
+			recap.text="Ранее    ·    "+past.answer
+			break
 	menu.clear()
 	var actions=state.options(npc)
 	if state.pending.get("kind")=="meaning": actions=["yes","no"]+actions

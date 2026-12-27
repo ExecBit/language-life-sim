@@ -118,9 +118,20 @@ func produce(key,x,y,z):
 		"bread":
 			orb("bd662c",x,y+.12,z,.5,.28,.32)
 			for i in 3: piece("ffdc87",x-.1+i*.11,y+.25,z,.046,.026,.13)
-		"box","stool","wood":
-			for i in 3: piece(OAK,x,y+.09+i*.11,z,.55,.1,.51)
-			for i in [-1,1]: piece(WOOD,x+i*.19,y+.19,z+.27,.06,.36,.04)
+		"wood":
+			for i in 3:
+				piece(OAK,x,y+.047+i*.099,z,.88,.088,.36)
+				for k in [-1,1]: piece("cd905a",x+k*.431,y+.047+i*.099,z,.026,.088,.36)
+			for k in [-1,1]: piece(TRIM,x+k*.24,y+.149,z,.034,.298,.38)
+		"box":
+			piece(WOOD,x,y+.032,z,.55,.064,.47)
+			for k in [-1,1]:
+				for i in 3:
+					piece(OAK,x,y+.115+i*.105,z+k*.235,.56,.091,.029)
+					piece(OAK,x+k*.258,y+.115+i*.105,z,.029,.091,.44)
+				for j in [-1,1]:
+					piece(WOOD,x+j*.214,y+.196,z+k*.248,.059,.39,.042)
+					for h in [.09,.32]: piece(GOLD,x+j*.214,y+h,z+k*.272,.017,.017,.009)
 		"tulip","rose":
 			for i in 4:
 				post(GREEN,x+i*.09-.14,y+.19,z,.026,.38)
@@ -143,9 +154,11 @@ func carry(camera,key):
 	tray.name="Tray"
 	tray.set_meta("goods",key)
 	camera.add_child(tray)
-	tray.position=Vector3(.229,-.218,-.46)
+	tray.position=Vector3(.229,-.374,-.46)
+	tray.create_tween().set_trans(Tween.TRANS_SINE).tween_property(tray,"position:y",-.218,.26)
 	tray.scale=Vector3.ONE*.245
 	tray.rotation.y=-.35
+	tray.rotation.x=.066
 	loc(0,0,0)
 	piece(WOOD,0,-.044,0,.89,.075,.68)
 	piece(OAK,0,0,0,.94,.037,.73)
