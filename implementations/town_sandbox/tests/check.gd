@@ -20,7 +20,7 @@ func turn(s,id,a,options={}):
 func _ready():
 	for id in Book.PEOPLE:
 		for edge in Book.edges(id):
-			test(edge[1] in Book.LABEL or edge[1] in ["handover","install","display"],edge)
+			test(edge[1] in Book.LABEL or edge[1] in ["handover","install","display","reject_goods"],edge)
 	for i in 12:
 		var s=State.new(null,i)
 		var total=2
@@ -39,6 +39,7 @@ func _ready():
 			test(s.change({},{o.item:o.qty}),"stock")
 			s.handover(o.to,o.item,4)
 			s.handover(id,o.item,o.qty)
+			test(s.d.people[id].last=="Das ist nicht für mich." and s.node(id)=="active","remember refusal")
 			test(s.d.coins==total and s.amount(o.item)==o.qty,"wrong count and person")
 			s.handover(o.to,o.item,o.qty)
 			s.handover(o.to,o.item,o.qty)
@@ -74,6 +75,21 @@ func _ready():
 		special=s.special()
 		s.change({},{special:2})
 		test(s.sale(special,true)==7 and s.sale(special,true)<7,"once per day")
+	var shop=State.new()
+	shop.d.people.otto.node="permit"
+	var request={"actor":"npc","recipient":"ida","item":"blue_lantern","modality":"request","quantity":1}
+	test(turn(shop,"nika","have",{"item":"red_lantern"}).answer.contains("hast schon"),"possession is no request")
+	test(turn(shop,"nika","request",request).answer.contains("nur für dich") and not shop.inventory(),"third party gets no lamp")
+	request.recipient="player"
+	request.quantity=2
+	test(turn(shop,"nika","request",request).answer.contains("pro Farbe") and not shop.inventory(),"not two")
+	request.quantity=1
+	turn(shop,"nika","request",request)
+	turn(shop,"nika","request",request)
+	test(shop.amount("blue_lantern")==1,"one lamp even after repeated requests")
+	shop.transfer("blue_lantern",false)
+	turn(shop,"nika","request",request)
+	test(shop.amount("blue_lantern")==0 and shop.d.storage.get("blue_lantern")==1,"deposited lamp still counts")
 	var assent=State.new()
 	turn(assent,"leni","ask_work")
 	turn(assent,"leni","ask_who")

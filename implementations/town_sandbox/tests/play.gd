@@ -172,7 +172,7 @@ func produce(id):
 		check(g.s.amount(o.item)==i+1,"made "+o.item)
 	await go(o.to,KEY_R)
 	await shot("delivery")
-	await click(str(int(o.qty)))
+	await click(str(int(o.qty))+" × "+g.Book.GOODS[o.item][0 if o.qty==1 else 1])
 	check(g.s.node(id)=="paid","paid "+id)
 
 func click_recipe(station,item):
@@ -291,10 +291,12 @@ func lifecycle():
 	t.cloud.available=true
 	t.composer.send()
 	check(t.composer.phrase.text=="Test" and t.status.text.contains("Не применено"),"transport failure keeps draft")
+	await shot("transport-error")
 	var fixture={"id":"old","revision":g.s.revision,"text":"Test","choice":"ask_work"}
 	var response={"meaning":{"act":"ask_work","actor":"player","status":"clear","negated":false,"missing":[],"modality":"question"}}
 	t.ticket=fixture
 	t.abort()
+	await shot("cancelled")
 	t.receive("old",response)
 	check(g.s.d.history.is_empty(),"cancel stale")
 	t.ticket=fixture

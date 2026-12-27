@@ -50,11 +50,11 @@ const STAND := [
 	["hour","ask_time","date"],["date","ask_time","date"],["date","set_time","confirm"],
 	["confirm","yes","permit"],["confirm","no","date"],["permit","install","stock"],["stock","display","open"]
 ]
-const LAMP := [["start","request","issued"],["issued","request","issued"]]
+const LAMP := [["start","request","issued"],["issued","request","issued"],["*","have","="]]
 const COMMON := ["greet","name","ask_place","repeat","thanks","bye"]
 
 static func edges(id:String) -> Array:
-	var rows := []
+	var rows := [["*","reject_goods","="]]
 	if TRADES.has(id): rows.append_array(JOB)
 	if id == "otto": rows.append_array(STAND)
 	if id == "nika": rows.append_array(LAMP)

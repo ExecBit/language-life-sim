@@ -49,6 +49,8 @@ func _ready():
 	arrive()
 	if "verify-local" in OS.get_cmdline_user_args():
 		slot="user://lindenkai_probe_%s.save"%OS.get_process_id()
+		if "depart" in OS.get_cmdline_user_args() or "return" in OS.get_cmdline_user_args():
+			slot="user://lindenkai_relaunch_test.save"
 		var probe=preload("../tests/package.gd").new()
 		add_child(probe)
 		probe.run.call_deferred(self)
@@ -540,13 +542,16 @@ func hand_menu(id):
 		var h=ui.row(v)
 		ui.line(h,item_name(k))
 		for n in range(1,mini(s.amount(k),3)+1):
-			ui.button(h,str(n),deliver.bind(id,k,n))
+			ui.button(h,str(n)+" × "+Book.GOODS[k][0 if n==1 else 1],deliver.bind(id,k,n))
 
 func deliver(id,k,n):
 	var result=s.handover(id,k,n)
 	if result.contains("+"):
 		map.actors[id].set_emotion("grateful")
 		map.actors[id].play_motion("bow","res://assets/animations/motifect/bow_greeting.fbx")
+	else:
+		map.actors[id].set_emotion("concerned")
+		map.actors[id].play_motion("no","res://assets/animations/motifect/shake_head_no.fbx")
 	done(result)
 	fx.hit("coin" if "+" in result else "error")
 

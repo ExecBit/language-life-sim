@@ -179,7 +179,16 @@ func play_motion(clip: String, path: String) -> void:
 			if not track.get_subname_count(): continue
 			var bone := str(track.get_subname(0))
 			animation.track_set_path(i, NodePath(skeleton_path + ":" + str(MAP.get(bone, bone))))
-			if clip in ["wave","talk"] and bone in ["Spine1","Spine2","Chest","Neck2","Head"] and animation.track_get_type(i)==Animation.TYPE_ROTATION_3D:
+			if animation.track_get_type(i)!=Animation.TYPE_ROTATION_3D: continue
+			# Wider dresses need clearance during the approach as well as at rest.
+			var full_skirt=avatar_path_in_use.get_file() in ["HairSample_Female.vrm","Victoria_Rubin.vrm"]
+			if full_skirt and bone in ["LeftArm","RightArm"] and (clip=="stride" or path.ends_with("pick_up_object_table.fbx") or path.ends_with("idle_looking_around.fbx")):
+				var spread=Quaternion(Vector3.BACK,deg_to_rad(15. if bone=="LeftArm" else -15.))
+				for k in animation.track_get_key_count(i):
+					animation.track_set_key_value(i,k,(spread*animation.track_get_key_value(i,k)).normalized())
+			var greeting=clip in ["wave","talk"] and bone in ["Spine1","Spine2","Chest","Neck2","Head"]
+			var short_bow=full_skirt and path.ends_with("bow_greeting.fbx") and bone in ["Hips","LeftLeg","RightLeg","LeftShin","RightShin"]
+			if greeting or short_bow:
 				var idle=library.get_animation("standing")
 				var ref=idle.find_track(animation.track_get_path(i),Animation.TYPE_ROTATION_3D)
 				if ref!=-1:

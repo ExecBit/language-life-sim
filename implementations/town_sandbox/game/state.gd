@@ -252,12 +252,14 @@ func resolve(id:String,act:String,f:Dictionary,effects:Array) -> String:
 			if f.hour!=d.hour or "hour" in f.inferred or f.actor not in ["player","unknown"]: return "Das geht nicht. "+time_line()
 			p.node=target
 			return renew_question(id)
+		"have": return "Gut, du hast schon eine Laterne." if f.item in ["lantern","blue_lantern","red_lantern"] else "Gut, danke."
 		"request":
 			if node("otto")!="permit": return "Frag zuerst Otto am Hafen."
+			if f.recipient in Book.PEOPLE: return "Die Laterne ist nur für dich."
 			# "Give me" and "may I receive" have opposite verb actors.
 			if f.actor not in ["npc","player"] or f.recipient!="player" or f.modality not in ["request","question"] or f.item not in ["red_lantern","blue_lantern"] or "item" in f.inferred:
 				return "Welche Laterne möchtest du? Rot oder blau?"
-			if f.quantity!=null and int(f.quantity)!=1: return "Nur eine Laterne pro Stand."
+			if f.quantity!=null and int(f.quantity)!=1: return "Nur eine Laterne pro Farbe."
 			if amount(f.item)>0 or d.storage.get(f.item,0)>0: return "Du hast schon eine."
 			if not change({},{f.item:1}): return "Deine Tasche ist voll."
 			p.node=target
@@ -293,13 +295,17 @@ func event(id:String,act:String,line:String,effects:Array):
 		"frame":{},"effects":effects,"day":d.day})
 	revision+=1
 
+func refused(person:String,line:String) -> String:
+	event(person,"reject_goods",line,[])
+	return line
+
 func handover(person:String,item:String,qty:int) -> String:
 	if not is_open(person): return "Сейчас закрыто"
 	for id in Book.TRADES:
 		var p:Dictionary=d.people[id]
 		var o:Dictionary=p.order
 		if p.node!="active" or o.to!=person or o.item!=item: continue
-		if int(o.qty)!=qty: return "Die Menge stimmt nicht."
+		if int(o.qty)!=qty: return refused(person,"Die Menge stimmt nicht.")
 		if not change({item:qty},{}): return "Не хватает вещей в сумке"
 		d.coins+=int(o.price)
 		if not id in d.badges: d.badges.append(id)
@@ -313,7 +319,7 @@ func handover(person:String,item:String,qty:int) -> String:
 		event(id,"handover","Danke für deine Arbeit!",["give:"+item,"to:"+person,"pay:"+str(o.price)])
 		p.order={}
 		return reward
-	return "Das ist nicht für mich."
+	return refused(person,"Das ist nicht für mich.")
 
 func install(item:String) -> String:
 	if node("otto")!="permit" or d.opened: return "Нужно договориться с Отто"
