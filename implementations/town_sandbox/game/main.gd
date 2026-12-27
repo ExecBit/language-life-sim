@@ -20,13 +20,14 @@ var fishing=false
 var save_ms=0.0
 var portrait=Camera3D.new()
 var prefs=ConfigFile.new()
+var fx=preload("acoustics.gd").new()
 const PREFS="user://lindenkai_port.cfg"
 
 func _ready():
-	if "foot" in OS.get_cmdline_user_args(): get_window().unresizable=true
 	prefs.load(PREFS)
 	get_window().title="Lindenkai  •  Своя лавка"
 	get_tree().auto_accept_quit=false
+	add_child(fx)
 	add_child(map)
 	p=preload("res://addons/cogito/PackedScenes/cogito_player_simple.tscn").instantiate()
 	add_child(p)
@@ -84,6 +85,7 @@ func sync():
 	ui.tip.show()
 
 func freeze(next):
+	if next!="walk" and active: fx.hit("page")
 	ui.toast.hide()
 	ui.until=0
 	fishing=false
@@ -158,6 +160,8 @@ func settings():
 	ui.button(v,"Назад",menu.bind(not active))
 
 func goal():
+	if s.node("otto")=="stock": return "Лавка готова к оформлению. Прочитайте запись Отто и выставьте одно изделие."
+	if s.node("otto")=="permit": return "Место забронировано. Сверьтесь с записью Отто перед встречей."
 	if s.d.opened: return "Лавка открыта. Продавайте изделия на своём прилавке, украшайте дом и берите новые заказы."
 	return "Откройте свою лавку. Выполните заказы любых двух мастеров и обратитесь к Отто в порту. Бесплатные уроки у Иды в Sprachschule, за столом Kurs."
 
@@ -210,6 +214,7 @@ func quit_game():
 	get_tree().quit()
 
 func _process(delta):
+	fx.room(p.position,map.Atlas.at(p.position)!="",delta)
 	if fishing:
 		fish_bar.value=50+48*sin(Time.get_ticks_msec()*.003)
 	if mode!="walk" or ui.help_panel.visible: return
@@ -223,7 +228,7 @@ func _process(delta):
 	target=aim()
 	ui.aim.visible=target!=""
 	if target!="":
-		ui.aim.text=("E   "+Book.PEOPLE[target][0]+"     R   передать") if target in Book.PEOPLE else "E   "+Work.TITLES[target]
+		ui.aim.text=(("E   "+Book.PEOPLE[target][0]+"     R   передать") if s.is_open(target) else "Смена закончилась   ·   M   расписание") if target in Book.PEOPLE else "E   "+Work.TITLES[target]
 
 func aim():
 	ray.force_raycast_update()
@@ -290,13 +295,13 @@ func reaction():
 	var a=map.actors[last]
 	a.set_emotion("happy" if record.effects else "curious")
 	a.play_motion("talk","res://assets/animations/motifect/EmotesSocial/talk_animate_hands.fbx")
-	ui.sound()
+	fx.hit("pick" if record.effects else "page")
 	sync()
 
 func done(text):
 	walk()
 	ui.message(text)
-	ui.sound()
+	fx.hit("pick")
 
 func page(text):
 	freeze("use")
@@ -316,6 +321,9 @@ func use(key):
 		return
 	if key=="lessons":
 		course()
+		return
+	if key=="oven":
+		oven()
 		return
 	if key=="saw":
 		saw()
@@ -358,18 +366,71 @@ func use(key):
 			ui.line(v,"Pia   /   Die Pause tut gut. Nika kauft Fisch und Brot.")
 			ui.button(v,"Чашка кофе · 1 €   /   30 минут с Пией",coffee)
 		"stall","shelf":
-			if key=="stall" and not s.d.opened:
+			if key=="stall" and s.node("otto")=="stock":
+				ui.line(v,s.opening_line(),24,ui.GOLD)
+				ui.line(v,"Выставьте одно изделие. Оно останется на прилавке и определит специальность лавки.")
+				for k in Work.TRADEABLE:
+					if s.amount(k): ui.button(v,"Выставить   "+item_name(k),exhibit.bind(k))
+			elif key=="stall" and not s.d.opened:
 				ui.line(v,"Оплатить место и установить фонарь. Условия у Отто.")
 				for k in ["red_lantern","blue_lantern"]:
 					if s.amount(k): ui.button(v,item_name(k),install.bind(k))
 			else:
-				var price=3 if key=="stall" else 1
-				ui.line(v,"Продать готовое изделие или рыбу за %d €"%price)
+				if key=="stall":
+					ui.line(v,"Профиль лавки    ·    "+item_name(s.d.theme)+"   ×   4 €",23,ui.GOLD)
+					ui.line(v,"Сегодняшний заказ выполнен" if s.d.fair_day==s.d.day else "Tagesangebot    /    "+Book.GOODS[s.special()][0]+"    ·    7 €")
+					ui.line(v,"За первый товар дня платят больше. Остальные изделия продаются по 3 €.")
+				else: ui.line(v,"Продать готовое изделие или рыбу за 1 €")
+				var count=0
 				for k in Work.TRADEABLE:
-					if s.amount(k): ui.button(v,item_name(k),sell.bind(k,price))
+					if s.amount(k):
+						count+=1
+						ui.button(v,item_name(k),sell.bind(k,key=="stall"))
+				if not count: ui.line(v,"В сумке пока нет товаров для продажи.")
 
 func item_name(k):
 	return Book.GOODS[k][0]+" · "+Book.GOODS[k][2]
+
+func oven():
+	if s.amount("dough")==0:
+		done("Сначала приготовьте тесто за столом с миской")
+		fx.hit("error")
+		return
+	var v=page("Backstube    /    Печь")
+	ui.line(v,"Brot    210 Grad       ·       Brötchen    180 Grad",23,ui.GOLD)
+	ui.line(v,"На каждую порцию нужна одна заготовка. Выберите, сколько теста формовать, настройте печь и отправьте противень внутрь.")
+	var batch=[1,180]
+	var sheet=ui.line(v,"",24)
+	var temp=ui.line(v,"",21,ui.GOLD)
+	var hint=ui.line(v,"",18)
+	var update=func():
+		sheet.text="Заготовки     "+"●   ".repeat(batch[0])+"    /    "+str(s.amount("dough"))
+		temp.text="Температура    "+str(batch[1])+" °C"
+		hint.text=""
+	update.call()
+	var row=ui.row(v)
+	for n in range(1,mini(3,s.amount("dough"))+1):
+		ui.button(row,"Порций   "+str(n),func():
+			batch[0]=n
+			fx.hit("fold")
+			update.call())
+	var heat=ui.row(v)
+	for value in [180,210]:
+		ui.button(heat,str(value)+" °C",func():
+			batch[1]=value
+			fx.hit("pick")
+			update.call())
+	var tray=ui.row(v)
+	for i in 2:
+		var product=Work.RECIPES.oven[i][1]
+		ui.button(tray,"Испечь   "+item_name(product),func():
+			if s.bake(i,batch[0],batch[1]):
+				last_good=product
+				done("+ %d   %s"%[batch[0],item_name(product)])
+				fx.hit("oven")
+			else:
+				fx.hit("error")
+				hint.text="Проверьте температуру и место в сумке. Тесто осталось у вас.")
 
 func saw():
 	if not s.amount("wood"):
@@ -403,6 +464,7 @@ func make(key,i):
 		return
 	last_good=recipe[1]
 	done("+  "+item_name(recipe[1])+"   × "+str(s.amount(recipe[1]))+"\n"+Work.TIPS.get(key,""))
+	fx.hit({"saw":"saw","mix":"fold","join":"tray","bind":"fold"}.get(key,"pick"))
 
 func wait_until(hour):
 	s.wait_until(hour)
@@ -443,21 +505,26 @@ func coffee():
 	s.advance(30)
 	done("Pia   /   Danke! Bis bald!")
 
-func sell(k,price):
-	if s.change({k:1},{}):
-		s.d.coins+=price
-		s.advance(5)
-		done("+ %d €"%price)
+func sell(k,stall):
+	var earned=s.sale(k,stall)
+	if earned:
+		done("+ %d €"%earned)
+		fx.hit("coin")
 
 func install(k):
 	var result=s.install(k)
-	if not s.d.opened:
-		done(result)
+	done(result)
+	fx.hit("tray" if s.node("otto")=="stock" else "error")
+
+func exhibit(k):
+	if not s.exhibit(k):
+		done("Otto    ·    "+s.opening_line())
+		fx.hit("error")
 		return
 	sync()
 	var v=page("Лавка открыта!")
 	ui.line(v,s.d.people.otto.last,24)
-	ui.line(v,"Прилавок теперь ваш. Здесь можно продавать свои товары втрое дороже. Жители будут рады новым заказам.")
+	ui.line(v,"Прилавок теперь ваш. Теперь у вас есть специальность и заказ дня. Возвращайтесь к прилавку для продажи и к мастерам за новыми поручениями.")
 	ui.button(v,"Остаться в Линденкае",walk)
 	ui.sound(970)
 
@@ -477,6 +544,7 @@ func deliver(id,k,n):
 		map.actors[id].set_emotion("grateful")
 		map.actors[id].play_motion("bow","res://assets/animations/motifect/bow_greeting.fbx")
 	done(result)
+	fx.hit("coin" if "+" in result else "error")
 
 func town_map():
 	var v=page("Линденкай   /   север вверху")
@@ -495,6 +563,7 @@ func journal():
 	for id in Book.TRADES:
 		if s.node(id) in ["active","release"]: ui.line(v,Book.PEOPLE[id][0]+"    /    "+s.details(id,true),21)
 	if s.node("otto")=="permit": ui.line(v,"Otto    /    "+s.permit_line(),21)
+	if s.node("otto")=="stock": ui.line(v,"Otto    /    "+s.opening_line(),21)
 	var rows=s.d.history.duplicate()
 	rows.reverse()
 	for e in rows: ui.line(v,"%d   ·   %s    /    %s\n%s"%[e.day,Book.PEOPLE[e.id][0],e.text,e.answer],17)
@@ -579,9 +648,11 @@ func course():
 func lesson(i):
 	var u=Lessons.UNITS[i]
 	var v=page("Ida    /    "+u[0])
+	ui.line(v,"01     Правило",17,ui.GOLD)
 	ui.line(v,u[1])
 	ui.line(v,u[2],20,ui.GOLD)
 	var example=u[3][int(s.d.lessons.get(str(i),0))%u[3].size()]
+	ui.line(v,"02     Попробуйте сами",17,ui.GOLD)
 	ui.line(v,example[0],22)
 	var choices=[1,2]
 	choices.shuffle()

@@ -49,7 +49,7 @@ func refresh() -> void:
 	var result := decode(await http.request_completed)
 	http.queue_free()
 	if result.has("error"):
-		problem = result.error
+		problem = "Сервис занят предыдущей репликой. Повторите после её завершения." if "busy" in str(result.error) else str(result.error)
 		checking=false
 		refreshed.emit()
 		return
@@ -65,7 +65,7 @@ func submit(body: Dictionary) -> void:
 	turn_id = body.id
 	current = request("turn",body)
 	if current == null:
-		completed.emit(turn_id,{"error":"Запустите ./town serve"})
+		completed.emit(turn_id,{"error":"Нет связи. Проверьте подключение в меню."})
 		return
 	var http := current
 	var reply = await http.request_completed

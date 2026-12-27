@@ -7,7 +7,7 @@ const PEOPLE := {
 	"tom":["Tom","Столяр","Werkstatt",8,19,"Hallo! Ich bin Tom. Ich baue Möbel.","Holz ist links. Die Säge ist hinten.","HairSample_Male","916237"],
 	"mila":["Mila","Садовница","Garten",7,18,"Hallo! Ich bin Mila. Ich brauche Hilfe.","Die Rosen sind rot. Die Tulpen sind gelb.","Victoria_Rubin","bf6485"],
 	"ben":["Ben","Рыбак","Steg",6,15,"Moin! Der Fisch beißt heute gut.","Otto ist am Hafen. Er hat einen Stand frei.","C","286b8d"],
-	"pia":["Pia","Хозяйка кафе","Café",9,21,"Willkommen! Ich bin Pia. Zeit für Kaffee!","Nika hat Laternen. Ihr Laden ist neben dem Café.","Sendagaya_Shino","37867b"],
+	"pia":["Pia","Хозяйка кафе","Café",9,21,"Willkommen! Ich bin Pia. Zeit für Kaffee!","Nika hat Laternen. Ihr Laden ist am Kanal.","Sendagaya_Shino","37867b"],
 	"otto":["Otto","Смотритель порта","Hafen",8,21,"Guten Tag. Ich bin Otto. Was möchtest du?","Hilf zwei Betrieben. Der Stand kostet zwölf Euro.","Sakurada_Fumiriya","425479"],
 	"nika":["Nika","Лавочница","Laden",8,21,"Hallo! Ich bin Nika. Was brauchst du?","Bei mir bekommst du eine Laterne für deinen Stand.","b","a14b39"]
 }
@@ -48,7 +48,7 @@ const JOB := [
 const STAND := [
 	["start","want_stand","sign"],["sign","name","hour"],
 	["hour","ask_time","date"],["date","ask_time","date"],["date","set_time","confirm"],
-	["confirm","yes","permit"],["confirm","no","date"],["permit","install","open"]
+	["confirm","yes","permit"],["confirm","no","date"],["permit","install","stock"],["stock","display","open"]
 ]
 const LAMP := [["start","request","issued"],["issued","request","issued"]]
 const COMMON := ["greet","name","ask_place","repeat","thanks","bye"]

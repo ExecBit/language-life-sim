@@ -130,7 +130,6 @@ func harbour():
 	sign.font_size=64
 	sign.pixel_size=.0041
 	item("lantern",-1.48,1.71,.19,-.7,0,display)
-	for i in 5: produce(["bread","box","rose","roll","tulip"][i],(i-2)*.55,1.04,0)
 	flush(display)
 	loc(0,0,0)
 	solid(22,.6,26,1.6,1.2,1,"fish")

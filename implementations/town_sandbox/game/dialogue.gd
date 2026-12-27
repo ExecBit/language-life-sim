@@ -42,7 +42,19 @@ func _ready():
 	speech.add_theme_font_size_override("font_size",24)
 	add_child(note)
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	add_child(menu)
+	var intents=HBoxContainer.new()
+	add_child(intents)
+	intents.add_child(menu)
+	menu.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var more=Button.new()
+	more.text="›"
+	more.tooltip_text="Следующее намерение"
+	more.custom_minimum_size.x=54
+	more.pressed.connect(func():
+		if menu.disabled: return
+		menu.select((menu.selected+1)%menu.item_count)
+		composer.phrase.grab_focus())
+	intents.add_child(more)
 	menu.item_selected.connect(func(_i): composer.phrase.grab_focus())
 	add_child(composer)
 	composer.submitted.connect(send)
@@ -72,6 +84,7 @@ func open(s,id):
 	redraw()
 	plan()
 	composer.phrase.grab_focus()
+	if not cloud.available and not cloud.checking: cloud.refresh()
 
 func plan():
 	status.text="●    ChatGPT подключён      ·      F1   словарь      /      Esc   уйти" if cloud.available else "○    "+cloud.problem
@@ -109,6 +122,11 @@ func close():
 		npc=""
 		composer.release()
 	hide()
+
+func _process(_dt):
+	if visible and not ticket.is_empty():
+		var elapsed=(Time.get_ticks_msec()-started)*.001
+		status.text="ChatGPT    ·    Ждём ответ   %d с     %s"%[int(elapsed),"·".repeat(1+int(elapsed*3)%3)]
 
 func send(text:String):
 	if not ticket.is_empty() or npc=="": return

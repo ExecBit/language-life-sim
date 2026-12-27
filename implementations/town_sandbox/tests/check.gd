@@ -20,7 +20,7 @@ func turn(s,id,a,options={}):
 func _ready():
 	for id in Book.PEOPLE:
 		for edge in Book.edges(id):
-			test(edge[1] in Book.LABEL or edge[1] in ["handover","install"],edge)
+			test(edge[1] in Book.LABEL or edge[1] in ["handover","install","display"],edge)
 	for i in 12:
 		var s=State.new(null,i)
 		var total=2
@@ -58,7 +58,22 @@ func _ready():
 		s.wait_until(s.d.hour)
 		s.install(s.d.lamp)
 		s.install(s.d.lamp)
-		test(s.d.opened and s.d.coins==total-12,"one payment")
+		test(not s.d.opened and s.node("otto")=="stock" and s.d.coins==total-12,"one payment")
+		var goods=s.window_goods()
+		test(not s.exhibit("fish"),"not requested")
+		var item=goods[i%2]
+		s.change({},{item:2})
+		test(s.exhibit(item) and not s.exhibit(item) and s.amount(item)==1 and s.d.opened,"one sample")
+		test(s.sale(item,true)>=4 and s.sale(item,true)==0,"single sale")
+		s.change({},{"dough":2})
+		test(not s.bake(0,2,180) and not s.bake(1,3,180) and s.amount("dough")==2,"oven correction")
+		test(s.bake(1,2,180) and s.amount("roll")==2 and s.amount("dough")==0,"batch")
+		var special=s.special()
+		s.change({},{special:2})
+		s.wait_until(6)
+		special=s.special()
+		s.change({},{special:2})
+		test(s.sale(special,true)==7 and s.sale(special,true)<7,"once per day")
 	var conversation=State.new()
 	var candidate=frame("help",{"recipient":"npc"})
 	var first=conversation.submit("tom","Ich helfe dir","name",candidate)

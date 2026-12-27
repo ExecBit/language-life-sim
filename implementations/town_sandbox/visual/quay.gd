@@ -5,8 +5,8 @@ const PROFILES=Wardrobe.PROFILES
 const PEOPLE={"leni":[12,-26],"ida":[-12,-26],"mila":[28,-26],"tom":[29,-4],
 	"nika":[12,-4],"pia":[-27,10],"ben":[19,26],"otto":[-12,11]}
 const PATHS={
-	"ida":[[1.82,-1.98],[-1.95,-2.7]],"tom":[[-1.87,-1.87],[2.25,-1.97]],"leni":[[-1.58,-1.97],[1.98,-1.94]],
-	"mila":[[-3.23,.25],[2.47,-1.25]],"pia":[[1.78,-1.98],[-1.92,.8]],"nika":[[2.26,-1.35],[-2.12,.96]],
+	"ida":[[.74,-3.22],[-1.73,-3.22]],"tom":[[-1.36,-2.98],[1.68,-2.88]],"leni":[[-.86,-2.56],[.84,-2.61]],
+	"mila":[[-1.22,-3.15],[1.15,-3.08]],"pia":[[1.78,-1.98],[-1.92,.8]],"nika":[[1.7,-2.61],[-.71,-2.63]],
 	"ben":[[1.87,.14],[-1.36,2.51]],"otto":[[1.17,-.87],[-1.16,-.87]]
 }
 const MOTIONS=Wardrobe.MOTIONS
@@ -36,9 +36,26 @@ func people():
 		reward.hide()
 
 func refresh(s):
-	display.visible=s.d.opened
-	sign.visible=s.d.opened
-	sign.text=s.d.name.left(16)+"   •   MARKT"
+	display.visible=s.node("otto") in ["stock","open"]
+	sign.visible=display.visible
+	sign.text=s.d.name.left(16)+"   •   "+("MARKT" if s.d.opened else "Aufbau")
+	if display.get_meta("goods","")!=s.d.theme:
+		display.set_meta("goods",s.d.theme)
+		if display.has_node("Exhibit"):
+			var old=display.get_node("Exhibit")
+			display.remove_child(old)
+			old.queue_free()
+		if s.d.opened:
+			var rack=Node3D.new()
+			rack.name="Exhibit"
+			display.add_child(rack)
+			loc(-6,0,24,180)
+			produce(s.d.theme,0,1.04,0)
+			for k in [-1,1]:
+				post(OAK,k*1.17,1.12,0,.4,.16)
+				orb(RED if s.d.lamp=="red_lantern" else "3072ac",k*1.17,1.43,0,.39,.45,.39)
+				post(GOLD,k*1.17,1.66,0,.18,.057)
+			flush(rack)
 	decoration.visible=s.d.decor
 	for id in actors:
 		var working=s.is_open(id)
@@ -198,10 +215,10 @@ func rooms(id,w,d):
 						var height=rng.randf_range(.27,.39)
 						piece([INK,WOOD,GREEN,GOLD,RED][rng.randi_range(0,4)],k*4.68+(col-4.5)*.11,.16+row*.568+height*.5,back,.097,height,.26)
 				for z in [-1.6,1.21]:
-					var h=item("desk",k*3.59,.04,z,-.75,180).y+.04
-					item("books",k*3.7,h,z,.34,15*k)
-					item("chair",k*3.46,.04,z+.79,-1.01,180)
-					solid(k*3.59,.44,z+.32,1.85,.89,1.73)
+					var h=item("desk",k*4.29,.04,z,-.75,180).y+.04
+					item("books",k*4.37,h,z,.34,15*k)
+					item("chair",k*4.26,.04,z+.79,-1.01,180)
+					solid(k*4.29,.44,z+.32,1.85,.89,1.73)
 			item("rugrectangle",0,.05,.62,3.36)
 		"home":
 			item("loungesofa",2.77,.04,1.56,2.52,-90)
@@ -267,8 +284,8 @@ func rooms(id,w,d):
 				post(GOLD,k*.67,1.72,back-.17,.073,.15)
 				item(["tool-axe","tool-shovel","tool-hammer"][posmod(k,3)],k*.67,1.77,back-.14,-.69)
 			label("Holz & Handwerk",0,2.97,back-.28,.004)
-			item("cart-high",3.94,.04,1.86,2.57,32)
-			solid(3.94,.55,1.86,1.86,1.12,1.9)
+			item("cart-high",4.56,.04,.67,2.27,32)
+			solid(4.56,.55,.67,1.72,1.12,1.81)
 
 func station(key,x,z):
 	var rot=0

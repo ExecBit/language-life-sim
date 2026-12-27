@@ -2,7 +2,7 @@ extends Node3D
 ## End-to-end test fixture. No debug entry points in the shipped scene.
 var g=preload("../town.tscn").instantiate()
 var args=OS.get_cmdline_user_args()
-var dir="res://implementations/town_sandbox/.local/b/"
+var dir="res://implementations/town_sandbox/.local/review/legacy-fixtures/"
 var failed=false
 
 func _ready():
@@ -105,9 +105,12 @@ func go(id,k=KEY_E):
 	var delta=Vector3(0,0,1.94)
 	if id in ["saw","join","wood","tom"]: delta=Vector3(-1.85,0,0)
 	if id in ["stem_t","stem_r","bind","mila"]: delta=Vector3(1.9,0,0)
-	if id in ["pia","ben","otto","nika","stall"]: delta=Vector3(0,0,-1.95)
+	if id in ["ben","stall"]: delta=Vector3(0,0,-1.95)
 	if id=="saw": delta.z=.62
-	if id=="bind": delta.z=-.42
+	if id=="wood": delta=Vector3(0,0,1.85)
+	if id=="flour": delta=Vector3(1.75,0,0)
+	if id=="lessons": delta=Vector3(-1.32,0,1.1)
+	if id=="bind": delta=Vector3(-1.84,0,.26)
 	await point(id,delta)
 	await key(k)
 
@@ -154,7 +157,8 @@ func produce(id):
 				if not g.s.amount("flour"): await go("flour")
 				await go("mix")
 				await go("oven")
-				await click_recipe("oven",o.item)
+				await click("210" if o.item=="bread" else "180")
+				await click("Испечь   "+g.item_name(o.item))
 			"tom":
 				await go("wood")
 				await go("saw")
@@ -231,6 +235,20 @@ func play(n):
 	await click(str(g.s.d.hour)+"∶")
 	await go("stall")
 	await click(g.item_name(g.s.d.lamp))
+	check(g.s.node("otto")=="stock","fitting")
+	var sample=g.s.window_goods()[0]
+	if sample in ["bread","roll"]:
+		await go("flour")
+		await go("mix")
+		await go("oven")
+		await click("210" if sample=="bread" else "180")
+		await click("Испечь   "+g.item_name(sample))
+	else:
+		await go("stem_r" if sample=="rose" else "stem_t")
+		await go("bind")
+		await click_recipe("bind",sample)
+	await go("stall")
+	await click("Выставить   "+g.item_name(sample))
 	check(g.s.d.opened,"opened")
 	await shot("open")
 	await key(KEY_ESCAPE)

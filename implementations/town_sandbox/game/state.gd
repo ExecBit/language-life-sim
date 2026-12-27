@@ -13,10 +13,10 @@ func _init(inventory: CogitoInventory = null, variation:int = 0):
 	var pixel := Image.create(16,16,false,Image.FORMAT_RGBA8)
 	pixel.fill(Color("d99c44"))
 	icon = ImageTexture.create_from_image(pixel)
-	d = {"version":1,"day":1,"minute":540,"coins":2,"name":"","people":{},"badges":[],
+	d = {"version":2,"day":1,"minute":540,"coins":2,"name":"","people":{},"badges":[],
 		"storage":{},"history":[],"notes":[],"lessons":{},"decor":false,"wins":0,"seed":variation,
 		"hour":16 if variation%2==0 else 18,"lamp":"red_lantern" if variation%2==0 else "blue_lantern",
-		"opened":false,"options":{},"deliveries":{},"draft":{},"position":[],"caught":0}
+		"theme":"","fair":0,"fair_day":0,"opened":false,"options":{},"deliveries":{},"draft":{},"position":[],"caught":0}
 	for id in Book.PEOPLE:
 		d.people[id]={"node":"start","last":Book.PEOPLE[id][5],"met":false,"count":0,"order":{},"friend":0}
 
@@ -90,7 +90,7 @@ func options(id:String) -> Array:
 	for row in Book.edges(id):
 		var a = row[1]
 		if a=="ask_who" and node(id)=="terms" and not pending.is_empty(): continue
-		if row[0] != node(id) or a in ["handover","install"] or result.has(a): continue
+		if row[0] != node(id) or a in ["handover","install","display"] or result.has(a): continue
 		if a in ["yes","no"] and pending.is_empty(): continue
 		result.append(a)
 	for a in Book.COMMON:
@@ -252,7 +252,7 @@ func resolve(id:String,act:String,f:Dictionary,effects:Array) -> String:
 			if f.actor not in ["npc","player"] or f.recipient!="player" or f.modality not in ["request","question"] or f.item not in ["red_lantern","blue_lantern"] or "item" in f.inferred:
 				return "Welche Laterne möchtest du? Rot oder blau?"
 			if f.quantity!=null and int(f.quantity)!=1: return "Nur eine Laterne pro Stand."
-			if amount(f.item)>0: return "Du hast schon eine."
+			if amount(f.item)>0 or d.storage.get(f.item,0)>0: return "Du hast schon eine."
 			if not change({},{f.item:1}): return "Deine Tasche ist voll."
 			p.node=target
 			effects.append("pickup:"+f.item)
@@ -314,9 +314,49 @@ func install(item:String) -> String:
 	if item!=d.lamp: return "Die Farbe stimmt nicht."
 	if d.coins<12 or not change({item:1},{}): return "Не хватает денег или фонаря"
 	d.coins-=12
+	event("otto","install",opening_line(),["-12 €","mounted"])
+	return opening_line()
+
+# The first display defines the shop. Players can choose either of two trades.
+func window_goods():
+	var result=[]
+	for i in mini(2,d.badges.size()):
+		var pair=Book.TRADES[d.badges[i]][0]
+		result.append(pair[posmod(int(d.seed/2)+i,2)])
+	return result
+
+func opening_line():
+	var goods=window_goods()
+	if goods.size()!=2: return ""
+	var excluded=Book.TRADES[d.badges[0]][0]
+	var wrong=excluded[0] if goods[0]==excluded[1] else excluded[1]
+	return "Zum Start: %s %s. Zeig uns %s oder %s!" % ["keine" if wrong in ["box","rose","tulip"] else "kein",Book.GOODS[wrong][0],Book.phrase({"item":goods[0],"qty":1}),Book.phrase({"item":goods[1],"qty":1})]
+
+func exhibit(item):
+	if node("otto")!="stock" or d.opened or item not in window_goods(): return false
+	if not change({item:1},{}): return false
 	d.opened=true
-	event("otto","install","Herzlichen Glückwunsch, %s!" % d.name,["-12 €","open"])
-	return "Открыто!"
+	d.theme=item
+	event("otto","display","Herzlichen Glückwunsch, %s! Heute beginnt der Markt." % d.name,["exhibit:"+item,"open"])
+	return true
+
+func special():
+	var pool=preload("../data/work.gd").TRADEABLE
+	return pool[posmod(int(d.seed)+int(d.day)*3,pool.size())]
+
+func sale(k,at_stall):
+	if k not in preload("../data/work.gd").TRADEABLE or (at_stall and not d.opened): return 0
+	if not change({k:1},{}): return 0
+	var price=1
+	if at_stall:
+		price=4 if k==d.theme else 3
+		if k==special() and d.fair_day!=d.day:
+			d.fair_day=d.day
+			d.fair+=1
+			price=7
+	d.coins+=price
+	advance(5)
+	return price
 
 func save(path:String) -> bool:
 	var payload=JSON.stringify({"world":d,"bag":inventory()})
@@ -340,7 +380,11 @@ func read_slot(path:String) -> Dictionary:
 	var data=JSON.parse_string(payload)
 	if not data is Dictionary or not data.get("world") is Dictionary or not data.get("bag") is Dictionary: return {}
 	var w:Dictionary=data.world
-	if w.get("version")!=1 or not w.has_all(d.keys()) or not w.people.has_all(Book.PEOPLE.keys()): return {}
+	if w.get("version")!=2 or not w.has_all(d.keys()) or not w.people is Dictionary or not w.people.has_all(Book.PEOPLE.keys()): return {}
+	if not w.position is Array or w.position.size() not in [0,5]: return {}
+	for value in w.position:
+		if typeof(value) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(value): return {}
+	if w.position and (absf(w.position[0])>39 or absf(w.position[2])>32 or w.position[1] < -.25 or w.position[1]>5): return {}
 	for key in data.bag:
 		if not Book.GOODS.has(key) or not int(data.bag[key]) in range(1,100): return {}
 	return data
@@ -352,6 +396,12 @@ func restore(path:String) -> bool:
 	d=data.world
 	for k in ["minute","day","hour","coins","seed","caught"]: d[k]=int(d[k])
 	clear_question()
+	return true
+
+func bake(index,portions,heat):
+	if portions not in [1,2,3] or index not in [0,1] or heat!=[210,180][index]: return false
+	if not change({"dough":portions},{["bread","roll"][index]:portions}): return false
+	advance(6+portions)
 	return true
 
 func make(station:String,index:int) -> bool:

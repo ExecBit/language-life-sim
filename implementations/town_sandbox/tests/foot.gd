@@ -10,12 +10,24 @@ var started=0
 
 func run(game):
 	g=game
+	if OS.get_environment("LINDENKAI_WIDTH")=="1280":
+		await delay(.25)
+		get_window().size=Vector2i(1280,720)
 	await delay(1.0)
 	started=Time.get_ticks_msec()
+	print("VIEW ",get_window().size," ",get_viewport().get_texture().get_size())
 	await shot("title")
 	await click("Новая игра")
 	await delay(.55)
-	await layout()
+	if "movie" in args: RenderingServer.frame_post_draw.connect(record)
+	if "route" in args or "drill" in args: await journey()
+	else:
+		last_frame=Time.get_ticks_usec()
+		await layout()
+		measure()
+	if not failed:
+		for path in [g.slot,g.slot+".bak",g.slot+".new"]:
+			if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
 	if not failed: print("PASS on foot ",Time.get_ticks_msec()-started," ms")
 	get_tree().quit(int(failed))
 
@@ -28,7 +40,38 @@ func check(condition,reason):
 		failed=true
 		get_tree().quit(1)
 
+var last_frame=0
+var timings=[]
+var previous=0
+var captured=0
+func record():
+	var ms=Time.get_ticks_msec()
+	if ms-previous<65 or ms-started>116000: return
+	previous=ms
+	var image=get_viewport().get_texture().get_image()
+	image.save_jpg(dir.path_join("motion-%09d.jpg"%ms),.86)
+	captured+=1
+
+func _process(_dt):
+	if last_frame==0: return
+	var t=Time.get_ticks_usec()
+	if g.mode=="walk": timings.append((t-last_frame)/1000.)
+	last_frame=t
+
+func measure():
+	last_frame=0
+	if timings.is_empty(): return
+	timings.sort()
+	var total=timings.reduce(func(a,b): return a+b)
+	print("MEASURE ",get_window().size," frames ",timings.size()," seconds ",total*.001," mean fps ",1000.*timings.size()/total," median ms ",timings[timings.size()/2]," p95 ",timings[int(.95*timings.size())]," p99 ",timings[int(.99*timings.size())]," worst ",timings.back())
+	var file=FileAccess.open("/proc/self/status",FileAccess.READ)
+	if file:
+		for i in 60:
+			var line=file.get_line()
+			if line.begins_with("VmRSS:") or line.begins_with("VmHWM:"): print("MEASURE ",line)
+
 func shot(title):
+	if "perf" in args: return
 	if dir=="" or DisplayServer.get_name()=="headless": return
 	await RenderingServer.frame_post_draw
 	var pic=get_viewport().get_texture().get_image()
@@ -152,3 +195,307 @@ func layout():
 	await shot("sea")
 	await via([[16,23],[6,22],[6,6]])
 	await via([[-6,6],[-6,19],[-12,19],[-12,13],[-12,19],[-15,21.15],[-21,21.15],[-27,19],[-27,12],[-27,19],[-35,19],[-35,4.95],[-23,4.95],[-23,-16],[-27,-16]])
+
+# Street intersections and interior approach points, in metres.
+const STREET={"home":[-27,-16],"ida":[-12,-16],"leni":[12,-16],"mila":[28,-16],
+	"east":[21,-16],"tom":[21,-4],"bend":[21,6],"nika":[12,6],"bridge":[6,6],
+	"west":[-6,6],"north":[-6,-16],"quay":[-6,19],"otto":[-12,19],
+	"pia":[-27,19],"f1":[-15,21.15],"f2":[-21,21.15],"stall":[-6,21.65],
+	"south":[6,22],"dock":[16,23],"ben":[19,24],"westend":[-35,19],"alley":[-35,4.95],"corner":[-23,4.95],"cross":[-23,-16]}
+const LINES=[["home","cross","ida","north","leni","east","mila"],["east","tom","bend","nika","bridge","west","quay","stall"],
+	["north","west"],["quay","otto","f1","f2","pia","westend","alley","corner","cross"],["bridge","south","dock","ben"]]
+const ENTRANCE={"home":[-27,-24],"ida":[-12,-23.8],"leni":[12,-23.89],"mila":[28,-23.92],
+	"tom":[26.75,-4],"nika":[12,-1.92],"otto":[-12,13.07],"pia":[-27,12.12]}
+const CHAIR={"lessons":[-9.51,-27.03],"flour":[9.79,-24.43],"mix":[10.04,-27.38],"oven":[13.98,-27.42],
+	"wood":[27.2,-6.81],"saw":[30.12,-6.84],"join":[30.01,-1.23],
+	"stem_t":[25.37,-28.39],"stem_r":[25.45,-25.34],"bind":[30.03,-27.18],
+	"bench":[10.3,-2.62],"bed":[-28.03,-27.21],"store":[-25.24,-27.12]}
+var place="home"
+var inside=false
+var side=""
+var alternate=false
+var drill=false
+var event=[]
+var turns=0
+var tokens=0
+
+func street(id):
+	var search=[place]
+	var via_node={place:""}
+	while search:
+		var here=search.pop_front()
+		if here==id: break
+		for line in LINES:
+			var idx=line.find(here)
+			if idx<0: continue
+			for i in [idx-1,idx+1]:
+				if i<0 or i>=line.size() or line[i] in via_node: continue
+				via_node[line[i]]=here
+				search.append(line[i])
+	var order=[]
+	var node=id
+	while node!=place:
+		order.push_front(STREET[node])
+		node=via_node[node]
+	await via(order)
+	place=id
+
+func lobby():
+	if inside and side!="":
+		var t=ENTRANCE[place]
+		if side in ["saw","join"]: await walk(27.27,-6.36 if side=="saw" else -1.32)
+		elif side in ["stem_t","stem_r"]: await walk(25.51,-24.6)
+		elif side in ["mix","oven","lessons","bind"]: await walk(CHAIR[side][0],t[1])
+		await walk(t[0],t[1])
+		side=""
+
+func visit(id):
+	await lobby()
+	if id!=place and inside:
+		await walk(STREET[place][0],STREET[place][1])
+		inside=false
+	await street(id)
+	if not inside and id in ENTRANCE:
+		await walk(ENTRANCE[id][0],ENTRANCE[id][1])
+		inside=true
+
+func approach(id):
+	if id==side: return
+	await lobby()
+	var t=CHAIR[id]
+	if id in ["saw","join"]: await walk(27.27,-6.36 if id=="saw" else -1.32)
+	elif id in ["mix","oven","lessons","bind","stem_t"]: await walk(t[0],ENTRANCE[place][1])
+	await walk(t[0],t[1])
+	side=id
+
+func interact(id,k=KEY_E):
+	if id in CHAIR: await approach(id)
+	var actor=id in g.map.actors
+	var body=g.map.targets[id]
+	var pt=body.global_position
+	if actor:
+		if pt.distance_to(g.p.camera.global_position)>2.79:
+			var offset=g.p.position-pt
+			offset.y=0
+			var approach_point=pt+offset.normalized()*1.97
+			await walk(approach_point.x,approach_point.z)
+			side="resident"
+		pt=body.global_position+Vector3.UP*.34
+	await face(pt)
+	if g.aim()!=id:
+		await shot("miss-"+id)
+		print("DEBUG ",pt," ",g.p.camera.global_position," ",g.ray.get_collision_point()," ",g.p.head.rotation.x," ",g.ray.get_collider())
+		check(false,"wanted "+id+" saw "+g.aim())
+		return
+	await shot("near-"+id)
+	await key(k)
+	await delay()
+
+func typed(words):
+	for letter in words:
+		var value=letter.unicode_at(0)
+		var code=letter.to_upper().unicode_at(0)
+		push(code,true,value)
+		push(code,false)
+		if "movie" in args: await delay(.044)
+	await delay(.1)
+
+func say(act,words,next):
+	var talk=g.ui.talk
+	for i in talk.menu.item_count:
+		if talk.menu.get_item_metadata(talk.menu.selected)==act: break
+		await click("›")
+	check(talk.menu.get_item_metadata(talk.menu.selected)==act,"intent "+act)
+	await typed(words)
+	check(talk.composer.phrase.text==words,"full keyboard sentence")
+	await shot("input-"+act)
+	event=[]
+	await key(KEY_ENTER)
+	await shot("waiting")
+	for i in 950:
+		if event: break
+		await delay(.1)
+	if not event or not event[0]:
+		print("SERVICE ",talk.status.text)
+		await shot("service-error")
+		check(false,"provider turn")
+		return
+	var record=event[0]
+	var result=event[1]
+	turns+=1
+	tokens+=result.usage.total_tokens
+	print("TURN ",turns," ",record.id," ",act," ",record.act," ",record.to," ",result.ms," ",result.usage.total_tokens," ",record.effects," used ",result.used)
+	await delay(.4)
+	await shot("answer-"+act)
+	check(record.to==next,"expected "+next)
+
+func order(id,refuse):
+	await visit(id)
+	await interact(id)
+	check(g.mode=="talk","talk "+id)
+	await shot("talk-"+id)
+	if refuse:
+		await say("ask_work","Gibt es Arbeit für mich?","brief")
+		await say("decline","Den Auftrag möchte ich ablehnen.","start")
+		await key(KEY_ESCAPE)
+		await interact(id)
+	await say("offer" if alternate else "ask_work","Ich würde dir gern helfen." if alternate else "Hast du Arbeit für mich?","brief")
+	await say("ask_who","Für wen denn?" if alternate else "Für wen?","terms")
+	await key(KEY_ESCAPE)
+	await interact(id)
+	await say("yes","Ja, gern.","active")
+	await key(KEY_ESCAPE)
+	await save_reload()
+	check(g.s.node(id)=="active","saved order")
+	var work=g.s.d.people[id].order
+	await craft(work.item,int(work.qty))
+	await visit(work.to)
+	await interact(work.to,KEY_R)
+	await shot("delivery-"+id)
+	await click(str(int(work.qty)))
+	check(g.s.node(id)=="paid","pay "+id)
+	await shot("delivered-"+id)
+
+func save_reload():
+	await key(KEY_ESCAPE)
+	await shot("pause")
+	await click("Сохранить")
+	await delay(.17)
+	await key(KEY_ESCAPE)
+	await click("Загрузить с диска")
+	await delay(.28)
+	check(g.mode=="walk","reload")
+	print("SAVE ",g.save_ms)
+
+func craft(item,qty):
+	print("CRAFT ",item," ",qty)
+	match item:
+		"bread","roll":
+			await visit("leni")
+			for i in range(qty-g.s.amount("flour")): await interact("flour")
+			for i in qty: await interact("mix")
+			await interact("oven")
+			await click("Порций   "+str(qty))
+			await click("180" if item=="bread" else "210")
+			await click("Испечь   "+g.item_name(item))
+			check(g.s.amount("dough")==qty,"correctable heat")
+			await shot("oven-error")
+			await click("210" if item=="bread" else "180")
+			await click("Испечь   "+g.item_name(item))
+		"stool","box":
+			await visit("tom")
+			for i in qty:
+				await interact("wood")
+				await interact("saw")
+				await shot("saw")
+				for tick in 10:
+					var cut=g.ui.main.find_children("*","Button",true,false)[0]
+					if not cut.disabled: break
+					await key(KEY_RIGHT)
+				await click("Сделать распил")
+				await interact("join")
+				await click(g.item_name("cut")+"  × 1     →     "+g.item_name(item))
+		"rose","tulip":
+			await visit("mila")
+			var stem="stem_r" if item=="rose" else "stem_t"
+			for i in qty: await interact(stem)
+			for i in qty:
+				await interact("bind")
+				await click(g.item_name(stem))
+	await delay(.21)
+	check(g.s.amount(item)>=qty,"crafted "+item)
+	await shot("hold-"+item)
+
+func journey():
+	alternate="alt" in args
+	drill="drill" in args
+	g.ui.talk.finished.connect(func(a,b): event=[a,b])
+	await shot("start")
+	await key(KEY_M)
+	await shot("map")
+	await key(KEY_ESCAPE)
+	await visit("home")
+	await interact("store")
+	await shot("chest")
+	await key(KEY_ESCAPE)
+	await visit("ida")
+	await interact("lessons")
+	await shot("course")
+	await click("01")
+	await shot("question")
+	await click("Jan")
+	await shot("feedback")
+	await click("Juri")
+	check(g.s.d.lessons.get("0")==1,"course answer")
+	await key(KEY_ESCAPE)
+	await key(KEY_F1)
+	await typed("Brot")
+	await shot("dictionary")
+	await key(KEY_ESCAPE)
+	await visit("leni")
+	await interact("flour")
+	check(g.s.amount("flour")==1,"early flour")
+	if drill:
+		await craft("bread",2)
+		await craft("box",1)
+		await craft("tulip",2)
+		await save_reload()
+		await visit("nika")
+		await interact("bench")
+		await click("19∶")
+		await visit("otto")
+		await interact("otto")
+		await shot("evening")
+		await key(KEY_ESCAPE)
+		await visit("stall")
+		await interact("stall")
+		await shot("empty-stand")
+		return
+	if alternate:
+		await order("mila",true)
+		await order("leni",false)
+	else:
+		await order("leni",false)
+		await order("tom",false)
+	await key(KEY_TAB)
+	await shot("journal")
+	await key(KEY_ESCAPE)
+	await visit("otto")
+	await interact("otto")
+	await say("want_stand","Kann ich einen Stand mieten?" if alternate else "Ich möchte einen Marktstand.","sign")
+	await say("name","Mein Name ist Yara." if alternate else "Ich heiße Elin.","hour")
+	await say("ask_time","Wann soll ich kommen?","date")
+	var hour=int(g.s.d.hour)
+	if not alternate: await say("set_time","Ich komme um %d Uhr."%(34-hour),"date")
+	await say("set_time","Ich komme um %d Uhr."%hour,"confirm")
+	await say("yes","Ja.","permit")
+	await key(KEY_ESCAPE)
+	await visit("nika")
+	await interact("nika")
+	var lamp=g.s.d.lamp
+	var colour="rote" if lamp=="red_lantern" else "blaue"
+	await say("request","Gib mir bitte eine "+colour+" Laterne.","issued")
+	check(g.s.amount(lamp)==1,"correct lamp")
+	await key(KEY_ESCAPE)
+	var sample=g.s.window_goods()[0]
+	await craft(sample,1)
+	await visit("nika")
+	await interact("bench")
+	await click(str(hour)+"∶")
+	await visit("stall")
+	await interact("stall")
+	await click(g.item_name(lamp))
+	check(g.s.node("otto")=="stock","fitting")
+	await shot("mounted")
+	await interact("stall")
+	await click("Выставить   "+g.item_name(sample))
+	check(g.s.d.opened,"opening")
+	await shot("celebration")
+	await key(KEY_ESCAPE)
+	await save_reload()
+	check(g.s.d.opened and g.s.d.theme==sample,"continue after opening")
+	await shot("market")
+	await interact("stall")
+	await shot("sales")
+	await key(KEY_ESCAPE)
+	print("LEDGER ",turns," turns ",tokens," tokens")
