@@ -23,7 +23,7 @@ var previous_line := ""
 var more=Button.new()
 
 func _ready():
-	add_theme_constant_override("separation",10)
+	add_theme_constant_override("separation",8)
 	add_child(cloud)
 	cloud.completed.connect(receive)
 	cloud.refreshed.connect(func():
@@ -34,28 +34,29 @@ func _ready():
 	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	heading.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	heading.add_theme_color_override("font_color",Color("985032"))
+	heading.add_theme_color_override("font_color",Color("ffcf85"))
 	heading.add_theme_font_size_override("font_size",19)
 	for label in ["Словарь   F1","Уйти   Esc"]:
 		var b=Button.new()
 		top.add_child(b)
 		b.text=label
 		b.flat=true
+		b.add_theme_color_override("font_color",Color("bcd2ed"))
 		b.add_theme_font_size_override("font_size",16)
 		if label.begins_with("Словарь"): b.pressed.connect(func(): reference.emit())
 		else: b.pressed.connect(func(): leave.emit())
-	note.add_theme_color_override("font_color",Color("456462"))
+	note.add_theme_color_override("font_color",Color("c2d5ee"))
 	note.add_theme_font_size_override("font_size",16)
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	note.max_lines_visible=2
 	note.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	add_child(note)
 	status.add_theme_font_size_override("font_size",16)
-	status.add_theme_color_override("font_color",Color("844225"))
+	status.add_theme_color_override("font_color",Color("f9b398"))
 	add_child(speech)
 	speech.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var rule=ColorRect.new()
-	rule.color=Color("dfd9c7")
+	rule.color=Color("364964")
 	rule.custom_minimum_size.y=1
 	add_child(rule)
 	var intents=HBoxContainer.new()
@@ -63,7 +64,7 @@ func _ready():
 	var prompt=Label.new()
 	prompt.text="Тема"
 	prompt.add_theme_font_size_override("font_size",16)
-	prompt.add_theme_color_override("font_color",Color("486461"))
+	prompt.add_theme_color_override("font_color",Color("b6cbe4"))
 	intents.add_child(prompt)
 	intents.add_child(menu)
 	menu.size_flags_horizontal=Control.SIZE_EXPAND_FILL

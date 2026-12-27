@@ -1,10 +1,12 @@
 extends CanvasLayer
-const GOLD=Color("a54726")
-const LIGHT=Color("193845")
-const GREEN=Color("125e58")
-const MUTED=Color("4b6568")
-const PAPER=Color("fffbef")
-const SUN=Color("ffcf78")
+const GOLD=Color("ffb592")
+const LIGHT=Color("f7f8ff")
+const GREEN=Color("8cebd9")
+const MUTED=Color("b1c6df")
+const PAPER=Color("f7f8ff")
+const SUN=Color("ffda98")
+const INK=Color("101c33")
+var dial=preload("speed.gd").new()
 var cover=false
 var paused=false
 var sunset=TextureRect.new()
@@ -47,13 +49,13 @@ func _ready():
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var theme=Theme.new()
 	sans.font_names=PackedStringArray(["Adwaita Sans","Noto Sans","DejaVu Sans"])
-	book.font_names=PackedStringArray(["C059","FreeSerif","Noto Serif"])
+	book.font_names=PackedStringArray(["Adwaita Sans","Noto Sans","DejaVu Sans"])
 	book.font_weight=700
 	theme.default_font=sans
 	theme.default_font_size=19
-	theme.set_stylebox("panel","ItemList",box("f2eddd",4))
-	theme.set_stylebox("selected_focus","ItemList",box("165b55",3))
-	theme.set_stylebox("selected","ItemList",box("165b55",3))
+	theme.set_stylebox("panel","ItemList",box("0e1c32",4))
+	theme.set_stylebox("selected_focus","ItemList",box("255771",3))
+	theme.set_stylebox("selected","ItemList",box("255771",3))
 	theme.set_color("font_color","ItemList",LIGHT)
 	theme.set_color("font_selected_color","ItemList",PAPER)
 	theme.set_constant("separation","VBoxContainer",8)
@@ -62,61 +64,74 @@ func _ready():
 	theme.set_color("font_selected_color","LineEdit",PAPER)
 	theme.set_color("font_hover_color","ItemList",GREEN)
 	theme.set_color("font_hovered_color","ItemList",GREEN)
-	theme.set_stylebox("hovered","ItemList",box("d9e8dc",3))
+	theme.set_stylebox("hovered","ItemList",box("32516b",3))
 	for state in ["slider","grabber_area","grabber_area_highlight"]:
-		var track=box("dddccd" if state=="slider" else "19776d",0)
+		var track=box("354b67" if state=="slider" else "77dece",0)
 		track.set_content_margin_all(4)
 		track.set_corner_radius_all(4)
 		theme.set_stylebox(state,"HSlider",track)
 	theme.set_constant("separation","HBoxContainer",12)
-	theme.set_stylebox("panel","PopupMenu",box("fffbee"))
-	theme.set_stylebox("hover","PopupMenu",box("d9e8dc",3))
+	theme.set_stylebox("panel","PopupMenu",box("10223a"))
+	theme.set_stylebox("hover","PopupMenu",box("32516b",3))
 	theme.set_color("font_color","PopupMenu",LIGHT)
 	theme.set_color("font_hover_color","PopupMenu",GREEN)
 	theme.set_constant("v_separation","PopupMenu",13)
 	theme.set_color("font_color","LineEdit",LIGHT)
 	theme.set_color("clear_button_color","LineEdit",MUTED)
+	theme.set_constant("clear_button_margin","LineEdit",9)
 	theme.set_color("clear_button_color_pressed","LineEdit",GREEN)
 	theme.set_constant("modulate_arrow","OptionButton",1)
 	theme.set_constant("arrow_margin","OptionButton",10)
 	theme.set_color("font_placeholder_color","LineEdit",MUTED)
 	theme.set_color("caret_color","LineEdit",GREEN)
 	theme.set_color("font_uneditable_color","LineEdit",MUTED)
-	theme.set_color("selection_color","LineEdit",GREEN)
+	theme.set_color("selection_color","LineEdit",Color("315e82"))
 	var focus_edge=box("00000000")
 	focus_edge.set_border_width_all(2)
-	focus_edge.border_color=Color("ce8b45")
+	focus_edge.border_color=Color("fed299")
 	theme.set_stylebox("focus","LineEdit",focus_edge)
+	theme.set_color("font_color","ItemList",LIGHT)
+	theme.set_color("font_color","HSlider",LIGHT)
+	theme.set_color("font_color","Button",LIGHT)
+	theme.set_color("font_color","CheckButton",LIGHT)
 	for kind in ["Button","OptionButton"]:
 		for k in ["normal","hover","pressed","disabled","focus"]:
-			var bg=box({"normal":"e5eee7","hover":"cce5d8","pressed":"b1d6c6","disabled":"eee9df","focus":"00000000"}[k],10)
+			var bg=box({"normal":"243b57","hover":"345371","pressed":"3b617a","disabled":"1a2c46","focus":"00000000"}[k],10)
 			theme.set_stylebox(k,kind,focus_edge if k=="focus" else bg)
 		for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
-			theme.set_color(state,kind,GREEN)
-		theme.set_color("font_disabled_color",kind,Color("717775"))
+			theme.set_color(state,kind,LIGHT)
+		theme.set_color("font_disabled_color",kind,Color("72859c"))
 	for k in ["normal","read_only"]:
-		var field=box("ffffff",12)
+		var field=box("0b182c",12)
 		field.set_border_width_all(1)
-		field.border_color=Color("bfbdae")
+		field.border_color=Color("47637e")
 		theme.set_stylebox(k,"LineEdit",field)
 	theme.set_color("font_color","Label",LIGHT)
 	theme.set_color("font_color","OptionButton",GREEN)
-	var rail=box("e6e3d8",0)
+	var rail=box("2c425c",0)
 	rail.set_content_margin_all(3)
 	theme.set_stylebox("scroll","VScrollBar",rail)
 	for state in ["grabber","grabber_highlight","grabber_pressed"]:
-		var grab=box("70948a",0)
+		var grab=box("7297af",0)
 		grab.set_content_margin_all(3)
 		theme.set_stylebox(state,"VScrollBar",grab)
 	root.theme=theme
 	root.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(dial)
+	dial.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	dial.offset_left=-186
+	dial.offset_right=-22
+	dial.offset_top=-176
+	dial.offset_bottom=-22
+	dial.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+	dial.grow_vertical=Control.GROW_DIRECTION_BEGIN
 	hud.add_child(bar)
 	bar.position=Vector2(26,22)
-	hud_label(tip,.978,.058)
+	hud_label(tip,.976,.066)
 	tip.grow_horizontal=Control.GROW_DIRECTION_BEGIN
-	hud_label(aim,.5,.861)
-	hud_label(toast,.5,.939)
+	hud_label(aim,.5,.884)
+	hud_label(toast,.5,.924)
 	hud_label(cross,.5,.5)
 	cross.text="•"
 	cross.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
@@ -125,11 +140,11 @@ func _ready():
 	root.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	shade.color=Color("081e2b83")
+	shade.color=Color("0914249f")
 	var fade=GradientTexture2D.new()
 	fade.gradient=Gradient.new()
 	fade.gradient.offsets=PackedFloat32Array([0.,.26,.57,.97])
-	fade.gradient.colors=PackedColorArray([Color("092537ed"),Color("0d2b3cce"),Color("13334b53"),Color("102c3500")])
+	fade.gradient.colors=PackedColorArray([Color("0b152dfc"),Color("0d1934ef"),Color("0e20387f"),Color("08183300")])
 	fade.fill_from=Vector2(0,0)
 	fade.fill_to=Vector2(1,0)
 	sunset.texture=fade
@@ -146,8 +161,12 @@ func _ready():
 
 func hud_label(l,x,y):
 	hud.add_child(l)
-	var backing=box("0d2a37d9",8)
-	backing.set_corner_radius_all(16)
+	var backing=box("101c33e6",8)
+	backing.set_corner_radius_all(11)
+	backing.content_margin_left=18
+	backing.content_margin_right=18
+	backing.shadow_color=Color("07102237")
+	backing.shadow_size=4
 	l.add_theme_stylebox_override("normal",backing)
 	l.anchor_left=x
 	l.anchor_top=y
@@ -156,19 +175,23 @@ func hud_label(l,x,y):
 	l.grow_horizontal=Control.GROW_DIRECTION_BOTH if x==.5 else Control.GROW_DIRECTION_END
 	l.grow_vertical=Control.GROW_DIRECTION_BOTH
 	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_color_override("font_color",SUN if l==aim else PAPER)
-	l.add_theme_font_size_override("font_size",16 if l==tip else 19)
+	l.add_theme_color_override("font_color",GREEN if l==aim else PAPER)
+	l.add_theme_font_size_override("font_size",16 if l==tip else 18)
 
 func backdrop():
 	sunset.visible=cover and panel.visible
 	shade.visible=help_panel.visible or (panel.visible and (paused or not cover))
-	shade.color=Color("081e2b3d" if paused and not help_panel.visible else "081e2b83")
+	shade.color=Color("081e2b3d" if paused and not help_panel.visible else "0914249f")
 
 func pair_panels():
 	panel=frame(.18,.09,.82,.91)
 	paper_style=panel.get_theme_stylebox("panel")
 	main=contents(panel)
 	dialog_panel=frame(.11,.59,.89,.953)
+	var speech_box=dialog_panel.get_theme_stylebox("panel").duplicate()
+	speech_box.bg_color=Color("0d192fef")
+	speech_box.border_color=Color("718daa66")
+	dialog_panel.add_theme_stylebox_override("panel",speech_box)
 	dialog_panel.add_child(speech_scroll)
 	speech_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	speech_scroll.follow_focus=true
@@ -176,7 +199,7 @@ func pair_panels():
 	talk.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	accent(talk.composer.submit_button)
 	talk.speech.add_theme_font_override("font",book)
-	talk.speech.add_theme_font_size_override("font_size",28)
+	talk.speech.add_theme_font_size_override("font_size",24)
 	help_panel=frame(.085,.055,.915,.945)
 	overlay=contents(help_panel)
 	fit()
@@ -184,7 +207,7 @@ func pair_panels():
 
 func fit():
 	var w=maxf(root.size.x,1)
-	var half=minf(.46,486/w)
+	var half=minf(.448,472/w)
 	dialog_panel.anchor_left=.5-half
 	dialog_panel.anchor_right=.5+half
 	half=minf(.456,480/w)
@@ -192,12 +215,12 @@ func fit():
 	help_panel.anchor_right=.5+half
 	if paused:
 		panel.anchor_left=.072
-		panel.anchor_right=.072+minf(.86,385/w)
+		panel.anchor_right=.072+minf(.86,362/w)
 	elif cover:
 		panel.anchor_left=.084
-		panel.anchor_right=.084+minf(.75,526/w)
+		panel.anchor_right=.084+minf(.75,478/w)
 	else:
-		half=minf(.46,(566 if is_wide else 350)/w)
+		half=minf(.46,(532 if is_wide else 359)/w)
 		panel.anchor_left=.5-half
 		panel.anchor_right=.5+half
 
@@ -208,10 +231,12 @@ func frame(a,b,c,d):
 	p.anchor_top=b
 	p.anchor_right=c
 	p.anchor_bottom=d
-	var bg=box("fffbf1fe",22)
-	bg.set_corner_radius_all(22)
-	bg.shadow_color=Color("081e2544")
-	bg.shadow_size=14
+	var bg=box("111e35fa",22)
+	bg.set_corner_radius_all(19)
+	bg.set_border_width_all(1)
+	bg.border_color=Color("829db653")
+	bg.shadow_color=Color("030a1c51")
+	bg.shadow_size=20
 	bg.shadow_offset=Vector2(0,8)
 	p.add_theme_stylebox_override("panel",bg)
 	p.hide()
@@ -261,21 +286,40 @@ func button(parent,text:String,fn):
 
 func accent(b,bright=false):
 	for k in ["normal","hover","pressed"]:
-		var bg={"normal":"136355","hover":"1c7766","pressed":"0b4b42"}[k]
-		if bright: bg={"normal":"ffce78","hover":"ffdf9e","pressed":"f1ad4c"}[k]
-		b.add_theme_stylebox_override(k,box(bg,12))
-	for k in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-		b.add_theme_color_override(k,LIGHT if bright else PAPER)
+		var bg={"normal":"8cebd9","hover":"b8f5e6","pressed":"5ccfbe"}[k]
+		if bright: bg={"normal":"ffda98","hover":"ffe7be","pressed":"f1bd76"}[k]
+		b.add_theme_stylebox_override(k,box(bg,11))
+	for k in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
+		b.add_theme_color_override(k,INK)
+	b.add_theme_font_override("font",book)
 	return b
 
 func quiet(b,on_dark=false):
-	b.flat=true
+	b.flat=false
 	for k in ["normal","hover","pressed"]:
-		var bg="00000000"
-		if k!="normal": bg="ffffff21" if on_dark else "113c4113"
-		b.add_theme_stylebox_override(k,box(bg,6))
-	for k in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-		b.add_theme_color_override(k,(PAPER if k=="font_color" else SUN) if on_dark else GREEN)
+		b.add_theme_stylebox_override(k,box("00000000" if k=="normal" else "ffffff1a",6))
+	for k in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
+		b.add_theme_color_override(k,(PAPER if on_dark else MUTED) if k=="font_color" else SUN)
+	return b
+
+func choice(parent,text,action,symbol,primary=false):
+	var b=button(parent,text,action)
+	b.custom_minimum_size.y=48
+	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size",20)
+	if primary: accent(b,true)
+	else: quiet(b,true)
+	for key in ["normal","hover","pressed"]:
+		var st=b.get_theme_stylebox(key)
+		st.content_margin_left=54
+		st.content_margin_right=19
+		if not primary and key=="normal": st.bg_color=Color("cbe4ff0b")
+	var icon=preload("glyph.gd").new()
+	icon.mark=symbol
+	icon.tint=INK if primary else GREEN
+	b.add_child(icon)
+	icon.position=Vector2(14,12)
+	b.resized.connect(func(): icon.position.y=roundf((b.size.y-24)*.5))
 	return b
 
 func gap(v,height):
@@ -286,7 +330,7 @@ func gap(v,height):
 func divider(v):
 	var rule=ColorRect.new()
 	rule.custom_minimum_size.y=1
-	rule.color=Color("dcd9c9")
+	rule.color=Color("384b63")
 	v.add_child(rule)
 
 func page(title:String,help=false,wide=false):
@@ -298,13 +342,13 @@ func page(title:String,help=false,wide=false):
 		cover=title=="Lindenkai" or paused
 		is_wide=wide
 		panel.add_theme_stylebox_override("panel",cover_style if cover else paper_style)
-		main.add_theme_constant_override("separation",9 if cover else 14)
+		main.add_theme_constant_override("separation",7 if cover else 12)
 		panel.show()
 	fit()
 	backdrop()
 	if not help and paused:
 		heading=null
-		var title_label=line(v,title,56 if title=="Пауза" else 38,PAPER)
+		var title_label=line(v,title,45 if title=="Пауза" else 33,PAPER)
 		title_label.add_theme_font_override("font",book)
 		return v
 	if not help and cover:
@@ -312,19 +356,20 @@ func page(title:String,help=false,wide=false):
 		brand.add_child(preload("seal.gd").new())
 		var mark=line(brand,"С В О Я    Л А В К А",17,SUN)
 		mark.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-		var title_label=line(v,title,82,PAPER)
+		var title_label=line(v,title,74,PAPER)
 		title_label.add_theme_font_override("font",book)
-		gap(v,25)
+		gap(v,15)
 		return v
 	heading=row(v)
-	var h=line(heading,title,31,LIGHT)
+	var h=line(heading,title,29,LIGHT)
 	h.add_theme_font_override("font",book)
 	h.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	divider(v)
 	return v
 
 func close_action(fn):
-	var b=quiet(button(heading,"Закрыть    Esc",fn))
+	var b=quiet(button(heading,"Закрыть    ×",fn))
+	b.tooltip_text="Esc"
 	b.add_theme_font_size_override("font_size",16)
 	b.size_flags_horizontal=Control.SIZE_SHRINK_END
 	b.autowrap_mode=TextServer.AUTOWRAP_OFF
@@ -345,7 +390,7 @@ func message(text,duration=3.6):
 func _process(_delta):
 	if root.size.y<=0: return
 	if dialog_panel.visible:
-		var wanted=talk.get_combined_minimum_size().y+52
+		var wanted=talk.get_combined_minimum_size().y+49
 		dialog_panel.anchor_top=maxf(.367,.953-wanted/root.size.y)
 	if panel.visible:
 		# Use the actual localized, wrapped text height. Long lists still scroll.
@@ -354,7 +399,7 @@ func _process(_delta):
 		panel.anchor_top=(1.-share)*.5
 		panel.anchor_bottom=1.-panel.anchor_top
 	toast.visible=until>Time.get_ticks_msec()
-	aim.anchor_top=.791 if toast.visible else .88
+	aim.anchor_top=.793 if toast.visible else .888
 	aim.anchor_bottom=aim.anchor_top
 
 func sound(freq=680.0):

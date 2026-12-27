@@ -104,6 +104,10 @@ func _ready() -> void:
 		if avatar_path_in_use.contains("/art/residents/"):
 			var matte=ShaderMaterial.new()
 			matte.shader=preload("canvas.gdshader")
+			if m.mesh.get_blend_shape_count()==0:
+				var outline=ShaderMaterial.new()
+				outline.shader=preload("ink.gdshader")
+				matte.next_pass=outline
 			m.material_override=matte
 			continue
 		if m.skin and m.mesh.get_blend_shape_count()==0 and avatar_path_in_use==avatar_path:

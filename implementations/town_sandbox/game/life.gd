@@ -165,22 +165,47 @@ func developer():
 		g.s=g.State.new(null,0,g.s.en)
 		g.s.d=original.state.d.duplicate(true)
 		g.s.change({},original.state.inventory())
-	var v=g.page("F8   ·   Режим разработчика",true)
-	ui.line(v,"Тестовая копия без записи на диск. Esc возвращает в тест. Реплики по-прежнему используют ChatGPT.",17,ui.MUTED)
-	var row=ui.row(v)
+	var v=g.page("Режим разработчика",true)
+	g.open_book="developer"
+	ui.line(v,"Тестовая копия    /    Сохранение отключено. Реплики отправляются в ChatGPT.",16,ui.MUTED)
+	var panes=ui.row(v)
+	panes.add_theme_constant_override("separation",28)
+	var places=VBoxContainer.new()
+	var tools=VBoxContainer.new()
+	for column in [places,tools]:
+		panes.add_child(column)
+		column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		column.add_theme_constant_override("separation",9)
+	places.size_flags_stretch_ratio=1.5
+	ui.line(places,"Место",18,ui.GREEN)
+	var row=ui.row(places)
 	for i in 3: ui.button(row,Valley.NAMES[i],jump.bind(Vector3(Valley.STOPS[i] if i else -27,.83,-14)))
-	ui.button(row,"К машине",jump.bind(g.ride.car.to_global(Vector3(-1.68,.78,0))))
+	ui.gap(places,1)
+	ui.line(places,"Жители",18,ui.GREEN)
 	for i in 2:
-		var faces=ui.row(v)
+		var faces=ui.row(places)
+		faces.add_theme_constant_override("separation",6)
 		for id in Book.PEOPLE.keys().slice(i*5,i*5+5):
-			ui.button(faces,Book.PEOPLE[id][0],near.bind(id))
-	var times=ui.row(v)
-	for h in [6,9,13,16,19,21]: ui.button(times,"%02d∶00"%h,hour.bind(h))
-	var tools=ui.row(v)
-	ui.button(tools,"Предметы и 100 €",stock)
-	ui.button(tools,"Вернуть машину к дому",reset_car)
-	ui.button(tools,"Доверие +3",trust)
-	ui.accent(ui.button(v,"Завершить тест и вернуться в игру",leave))
+			var person=ui.button(faces,Book.PEOPLE[id][0],near.bind(id))
+			person.add_theme_font_size_override("font_size",17)
+	ui.gap(places,1)
+	ui.line(places,"Время",18,ui.GREEN)
+	var times=ui.row(places)
+	times.add_theme_constant_override("separation",6)
+	for h in [6,9,13,16,19,21]:
+		var b=ui.button(times,"%02d∶00"%h,hour.bind(h))
+		b.add_theme_font_size_override("font_size",16)
+		if int(g.s.d.minute/60)==h: ui.accent(b)
+	ui.line(tools,"Инструменты",18,ui.GREEN)
+	var fly=ui.choice(tools,"Noclip      F9",g.flight.start.bind(g),"flight",true)
+	fly.tooltip_text="Свободный полёт сквозь стены"
+	for entry in [["К машине",jump.bind(g.ride.car.to_global(Vector3(-1.68,.78,0)))],
+			["Машину к дому",reset_car],["Предметы и 100 €",stock],["Доверие +3",trust]]:
+		var tool=ui.button(tools,entry[0],entry[1])
+		tool.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	ui.divider(v)
+	ui.quiet(ui.button(v,"Завершить тест и вернуться в игру",leave),true)
+	fly.grab_focus()
 
 func stock():
 	for item in Book.GOODS:

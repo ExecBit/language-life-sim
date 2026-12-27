@@ -7,6 +7,7 @@ const Valley=preload("../data/valley.gd")
 const English=preload("../data/english.gd")
 const EN_SLOT="user://lindenkai_port_en_v2.save"
 var life=preload("life.gd").new()
+var flight=preload("flight.gd").new()
 var ride=preload("ride.gd").new()
 var slot=SLOT
 var probe_slot=false
@@ -59,6 +60,7 @@ func _ready():
 	add_child(ui)
 	ui.hud_label(fps_label,.5,.057)
 	fps_label.hide()
+	add_child(flight)
 	add_child(ride)
 	ride.setup(self)
 	add_child(life)
@@ -148,22 +150,20 @@ func menu(start=false):
 		portrait.look_at(Vector3(4.3,1.65,-4))
 		portrait.current=true
 		var actions=VBoxContainer.new()
-		actions.custom_minimum_size.x=316
+		actions.custom_minimum_size.x=333
 		actions.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 		actions.add_theme_constant_override("separation",7)
 		v.add_child(actions)
 		if resumable:
-			ui.accent(ui.button(actions,"Продолжить",load_game.bind(slot)),true)
+			ui.choice(actions,"Продолжить",load_game.bind(slot),"play",true)
 		if has and not resumable:
 			ui.line(v,"Не удалось открыть сохранение.",18,ui.SUN)
 		if backup and not resumable:
 			ui.accent(ui.button(actions,"Восстановить копию",load_game.bind(slot+".bak")),true)
-		var fresh=ui.button(actions,"Новая игра",confirm_new if has else new_game)
-		if resumable or backup: ui.quiet(fresh,true)
-		else: ui.accent(fresh,true)
-		ui.quiet(ui.button(actions,"Язык   ·   "+("English" if s.en else "Deutsch")+"   ⇄",switch_language),true)
-		ui.quiet(ui.button(actions,"Настройки",settings),true)
-		ui.quiet(ui.button(actions,"Выйти",quit_game),true)
+		ui.choice(actions,"Новая игра",confirm_new if has else new_game,"plus",not resumable and not backup)
+		ui.choice(actions,"Язык   /   "+("English" if s.en else "Deutsch"),switch_language,"globe")
+		ui.choice(actions,"Настройки",settings,"settings")
+		ui.choice(actions,"Выйти",quit_game,"exit")
 		ui.gap(v,15)
 		var link=ui.quiet(ui.button(v,"Подключение ChatGPT   ›",account),true)
 		link.alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -175,32 +175,28 @@ func menu(start=false):
 		var location=map.Atlas.quarter(p.position)
 		if address in map.SPOTS: location+="   /   "+map.SPOTS[address][5]
 		if address in Valley.ESTATES: location+="   /   "+Valley.ESTATES[address][5]
-		ui.line(v,location,24,ui.SUN)
+		ui.line(v,location,22,ui.GREEN)
 		ui.line(v,"День %d    ·    %02d∶%02d     /     %s"%[d.day,int(d.minute/60),int(d.minute)%60,"Тестовая копия" if life.debug else "English" if s.en else "Deutsch"],17,Color("d4e4e6"))
 		ui.gap(v,10)
-		ui.accent(ui.button(v,"Продолжить игру     Esc",walk),true)
+		ui.choice(v,"Продолжить игру",walk,"play",true)
 		if life.debug:
 			pause_item(v,"Инструменты     F8",life.developer)
 			pause_item(v,"Завершить тест",life.leave)
 			pause_item(v,"Выйти без сохранения теста",quit_game)
 		else:
-			var saves=ui.row(v)
+			var saves=v
 			pause_item(saves,"Сохранить",func(): done("Игра сохранена" if save() else "Ошибка записи"))
 			if resumable: pause_item(saves,"Загрузить",load_game.bind(slot))
 			if has and not resumable: ui.line(v,"Не удалось открыть сохранение.",18,ui.SUN)
 			pause_item(v,"Настройки",settings)
 			pause_item(v,"Другие действия   ›",other_actions.bind(backup))
 			ui.gap(v,7)
-			ui.quiet(ui.button(v,"Выйти с сохранением",quit_game),true)
+			ui.choice(v,"Выйти с сохранением",quit_game,"exit")
 	ui.focus_first(v)
 
 func pause_item(parent,text,action):
-	var b=ui.button(parent,text,action)
-	for key in ["normal","hover","pressed"]:
-		b.add_theme_stylebox_override(key,ui.box("f2efdc1c" if key=="normal" else "fff4d739",11))
-	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-		b.add_theme_color_override(key,ui.PAPER if key=="font_color" else ui.SUN)
-	return b
+	var symbols={"Сохранить":"save","Загрузить":"load","Настройки":"settings","Новая":"plus","Подключение":"globe","Режим":"tools","Завершить":"exit","Инструменты":"tools"}
+	return ui.choice(parent,text,action,symbols.get(text.get_slice(" ",0),"more"))
 
 func other_actions(backup):
 	var v=ui.page("Другие действия")
@@ -261,6 +257,7 @@ func settings():
 			apply_settings()
 			if spec[0]=="volume": ui.sound()
 			if not probe_slot: prefs.save(PREFS))
+	ui.divider(v)
 	var q=int(prefs.get_value("game","quality",1))
 	var values=[45,60,90,120,0]
 	var limit=int(prefs.get_value("game","fps",120 if probe_slot else 90))
@@ -268,11 +265,12 @@ func settings():
 	ui.button(row2,"Графика   ·   "+["Лёгкая","Баланс","Высокая"][q],graphics.bind("quality",(q+1)%3))
 	ui.button(row2,("До %d FPS"%limit if limit else "Без лимита"),graphics.bind("fps",values[(values.find(limit)+1)%values.size()]))
 	var show_fps=prefs.get_value("game","meter",false)
-	ui.button(v,"Скрыть FPS" if show_fps else "Показывать FPS",graphics.bind("meter",not show_fps))
-	ui.button(v,"Оконный режим" if get_window().mode==Window.MODE_FULLSCREEN else "На весь экран",func():
+	var switches=ui.row(v)
+	ui.button(switches,"Скрыть FPS" if show_fps else "Показывать FPS",graphics.bind("meter",not show_fps))
+	ui.button(switches,"Оконный режим" if get_window().mode==Window.MODE_FULLSCREEN else "На весь экран",func():
 		get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 		settings.call_deferred())
-	ui.quiet(ui.button(v,"Назад",menu.bind(not active)))
+	ui.accent(ui.button(v,"Назад",menu.bind(not active)))
 
 func goal():
 	if s.node("otto")=="stock": return "Лавка готова к оформлению. Прочитайте запись Отто и выставьте одно изделие."
@@ -292,7 +290,7 @@ func confirm_new():
 	var v=ui.page("Начать заново?")
 	ui.line(v,"Новое сохранение заменит текущее.")
 	ui.button(v,"Начать",new_game)
-	ui.quiet(ui.button(v,"Назад",menu.bind(not active)))
+	ui.accent(ui.button(v,"Назад",menu.bind(not active)))
 
 func new_game(variation=-1):
 	s.change(s.inventory(),{})
@@ -301,7 +299,7 @@ func new_game(variation=-1):
 	active=true
 	arrive()
 	walk()
-	ui.message("Школа справа, выезд и машина слева.\nWASD   идти       E   действие       M   карта       Tab   сумка",7.)
+	ui.message("E   действие        M   карта        Tab   дневник",4.)
 
 func load_game(path):
 	var reload_at=Time.get_ticks_usec()
@@ -344,7 +342,7 @@ func quit_game():
 	get_tree().quit()
 
 func _process(delta):
-	var eye=ride.camera.global_position if mode=="ride" else p.position
+	var eye=ride.camera.global_position if mode=="ride" else flight.position if mode=="flight" else p.position
 	fx.room(eye,map.Atlas.at(eye)!="",delta)
 	if Time.get_ticks_msec()>monitor_at:
 		monitor_at=Time.get_ticks_msec()+300
@@ -382,6 +380,10 @@ func aim():
 	return thing.get_meta("key","") if thing else ""
 
 func route(event):
+	if mode=="flight":
+		flight.route(event)
+		get_viewport().set_input_as_handled()
+		return
 	if mode=="ride":
 		ride.route(event)
 		return
@@ -401,7 +403,10 @@ func route(event):
 	if ui.help_panel.visible:
 		if code in [KEY_ESCAPE,KEY_F1,KEY_F2]: close_help()
 		else: return
-	elif code==KEY_F8 and mode in ["walk","menu","use"] and active: life.developer()
+	elif code==KEY_F9 and life.debug and mode in ["walk","use","menu"]: flight.start(self)
+	elif code==KEY_F8 and mode in ["walk","menu","use"] and active:
+		if open_book=="developer": walk()
+		else: life.developer()
 	elif code==KEY_F1: reference()
 	elif code==KEY_F2: inspector(last if last!="" else "ida")
 	elif mode=="use" and code in [KEY_M,KEY_TAB] and open_book!="":
@@ -772,8 +777,8 @@ func town_map(force=false):
 		time.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	ui.divider(hours)
 	ui.line(hours,"●   На месте       ○   Вне смены",15,ui.MUTED)
-	ui.line(hours,"Север вверху. Светлые точки отмечают входы, стрелка показывает ваш взгляд.",16)
-	ui.button(hours,"Побережье   ·   автобус и машина",life.region)
+	ui.line(hours,"Светлые точки — входы. Стрелка показывает направление взгляда.",16,ui.MUTED)
+	ui.accent(ui.button(hours,"Побережье    →",life.region))
 
 func journal(tab=0):
 	var v=page("Путевой дневник")
@@ -783,6 +788,7 @@ func journal(tab=0):
 	for i in labels.size():
 		var b=ui.button(tabs,labels[i],journal.bind(i))
 		if i==tab: ui.accent(b)
+		else: ui.quiet(b)
 	ui.quiet(ui.button(tabs,"Знакомые",life.contacts))
 	if tab==0:
 		if s.d.get("apples",0): ui.line(v,"Яблоки   × %d"%s.d.apples)
@@ -791,6 +797,7 @@ func journal(tab=0):
 			ui.gap(v,6)
 			ui.line(v,"В сумке пока пусто",22,ui.GREEN)
 			ui.line(v,"Здесь появятся материалы, изделия и покупки.",17,ui.MUTED)
+			ui.gap(v,10)
 		else:
 			for k in stock:
 				var entry=ui.row(v)
@@ -841,7 +848,7 @@ func account():
 	ui.line(v,"Чтобы отключиться, выйдите из игры и выполните ./town disconnect в каталоге варианта. Для входа используйте ./town login.")
 	ui.button(v,"Использование плана ↗",OS.shell_open.bind("https://chatgpt.com/settings/usage"))
 	ui.button(v,"Обновить статус",refresh_account)
-	ui.quiet(ui.button(v,"Назад",menu.bind(not active)))
+	ui.accent(ui.button(v,"Назад",menu.bind(not active)))
 
 func refresh_account():
 	await ui.talk.cloud.refresh()

@@ -59,7 +59,7 @@ func _ready() -> void:
 	hint.text = "↑ ↓   сменить строку      Tab   выбрать слово      Пробел   добавить из поиска"
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_color_override("font_color",Color("3b5f62"))
+	hint.add_theme_color_override("font_color",Color("bad0e6"))
 	picker.add_child(hint)
 	update_matches("")
 	picker.hide()

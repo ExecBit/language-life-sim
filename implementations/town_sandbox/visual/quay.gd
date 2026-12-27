@@ -248,7 +248,8 @@ func _ready():
 	var world=WorldEnvironment.new()
 	var sky=ProceduralSkyMaterial.new()
 	sky.sky_top_color=Color("307cb4")
-	sky.ground_horizon_color=Color("d4e5e6")
+	sky.ground_horizon_color=Color("f7efcf")
+	sky.ground_bottom_color=Color("99bec8")
 	env.fog_enabled=true
 	env.fog_density=.0043
 	env.fog_sky_affect=.07

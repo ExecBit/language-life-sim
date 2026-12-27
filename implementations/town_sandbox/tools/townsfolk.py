@@ -113,7 +113,7 @@ class Resident:
             add('UpperArm','UpperArm',side+'Shoulder',.18*w,1.319)
             add('LowerArm','LowerArm',side+'UpperArm',.18*w+.243,1.319)
             add('Hand','Hand',side+'LowerArm',.18*w+.471,1.319)
-            add('Eye','FaceEye','head',.059,1.55,-.149)
+            add('Eye','FaceEye','head',.049,1.55,-.132)
         def torso(y):
             for i,(pivot,p,q) in enumerate([(.972,'hips','spine'),(1.114,'spine','chest'),(1.254,'chest','upperChest')]):
                 if y<pivot+.069:
@@ -147,7 +147,7 @@ class Resident:
             pt=(.18*w*k,1.319,0)
             a=-k*pi*.5
             if rolled:
-                b.lathe(side+'LowerArm',skin,[(.22,.047,.045),(.313,.056,.055),(.48,.039,.037)],12,pt,a)
+                b.lathe(side+'LowerArm',skin,[(.22,.047,.045),(.313,.056,.055),(.5,.041,.039)],12,pt,a)
             b.lathe(arm,coat,[(-.09,.043,.058),(-.012,.077,.081),(.068,.076,.073),
                 (.181,.063,.063),(end-.048,.067,.062),(end,.055,.057)],12,pt,a)
             b.lathe(arm,CREAM if rolled else shade(coat,.72),[(end-.037,.069,.069),(end,.066,.062)],12,pt,a)
@@ -155,6 +155,7 @@ class Resident:
                 for y in [.148,.197]:
                     b.lathe(arm,CREAM if name=='finn' else trim,[(y,.071,.071),(y+.021,.071,.071)],12,pt,a)
             hand=side+'Hand'
+            b.lathe(side+'LowerArm',skin,[(.409,.038,.036),(.508,.034,.037)],10,pt,a)
             b.oval(hand,skin,k*(.18*w+.501),1.319,0,.072,.036,.049)
             for i in range(4):
                 b.oval(hand,skin,k*(.18*w+.561),1.312,.022*i-.034,.045-.004*abs(i-1),.019,.014)
@@ -181,8 +182,59 @@ class Resident:
                 b.oval(torso(.91+.086*i),BRASS,0,.91+.086*i,-[.132,.119,.122,.129,.124][i],.013,.013,.008)
         b.lathe('upperChest',trim,[(1.317,.081,.093),(1.382,.109,.106),(1.417,.087,.085)],16)
         if name in ['ida','finn','nika','ben']:
-            b.oval('upperChest',trim,.049,1.273,-.133,.033,.116,.024,.4)
-            b.oval('upperChest',shade(trim,.84),-.006,1.283,-.14,.033,.094,.018,-.22)
+            for k in (-1,1):
+                b.lathe('upperChest',[shade(trim,.76),trim,trim,shade(trim,.84)],[
+                    (1.157+.06*k,.004,.004,.059*k,-.142),
+                    (1.206+.049*k,.027,.014,.042*k,-.145),
+                    (1.289,.023,.013,.024*k,-.147),(1.344,.017,.024,0,-.099)],9)
+            b.oval('upperChest',shade(trim,1.13),0,1.319,-.13,.027,.026,.026)
+        if name in ('ida','nika','finn','otto','ben'):
+            # Lined lapels meeting the stand collar, belted tunics and coat hems.
+            for k in (-1,1):
+                b.lathe('upperChest',[hem,shade(coat,1.23),coat],[
+                    (1.162,.002,.001,k*.024,-.131),
+                    (1.288,.041,.013,k*.084,-.116),
+                    (1.371,.018,.02,k*.081,-.064)],8)
+            b.lathe(torso,hem,[(.79,.179*w,.136),(.812,.182*w,.138)],18)
+            if name in ('ida','nika'):
+                hem_from=len(b.v)
+                b.lathe(torso,[hem,coat,shade(coat,1.19),coat],[(.735,.223*w,.165),(.749,.221*w,.163),
+                    (.839,.19*w,.143),(.976,.167*w,.122)],24)
+                b.lathe(torso,trim,[(.753,.221*w,.164),(.763,.218*w,.162)],24)
+                # The front panels must follow the leading thigh in a full stride.
+                # Blend onto the pelvis at the centre seam and above the hip.
+                for i in range(hem_from,len(b.v)):
+                    x,y,z=b.v[i]
+                    pull=max(0,min(.92,(.843-y)*10))*min(1,abs(x)/.066)
+                    b.weights[i]=('hips','rightUpperLeg' if x>=0 else 'leftUpperLeg',1-pull)
+                b.lathe(torso,denim,[(.966,.171*w,.129),(1.014,.159*w,.121)],18)
+                b.oval('spine',BRASS,0,.987,-.128,.032,.021,.006)
+                b.oval('spine',denim,0,.987,-.133,.022,.012,.005)
+        else:
+            for k in (-1,1):
+                b.lathe('upperChest',[hem,shade(CREAM,1.06),CREAM],[
+                    (1.276,.001,.001,k*.071,-.142),
+                    (1.331,.031,.013,k*.046,-.108),(1.39,.012,.013,k*.079,-.078)],7)
+        # Taper the hems and cuffs without disturbing any joint positions.
+        slim=name in ('ida','mila','pia','eve','nika','leni')
+        for i,((x,y,z),(bone,_,_)) in enumerate(zip(b.v,b.weights)):
+            if 'Leg' in bone or 'Foot' in bone:
+                scale=(.77 if slim else .88) if y<.47 else (.84 if slim else .95)
+                # The two legs nearly meet in the bind pose.
+                pivot=.09 if bone.startswith('right') else -.09
+                x=pivot+(x-pivot)*scale
+                z*=.94
+            elif 'Arm' in bone or 'Hand' in bone:
+                scale=.79 if slim else .9
+                y=1.319+(y-1.319)*scale
+                z*=scale
+            elif bone=='neck':
+                x*=.75
+                z*=.73
+            else:
+                x*=1.-(.115 if slim else .035)*max(0,1.-abs(y-1.03)*2.65)
+                z*=.9
+            b.v[i]=(x,y,z)
         self.portrait(*CAST[name])
 
     def joint(self,key,suffix,parent,*v):
@@ -190,126 +242,202 @@ class Resident:
 
     def portrait(self,skin,hair,iris,coat,trim,denim,w,jaw):
         b,f,name=self.body,self.face,self.name
+        mature=name in ('tom','ben','otto')
+        long=name in ('ida','mila','pia','eve','nika','leni')
+        hair={'ida':'64344b','nika':'2e315a','mila':'392436','ben':'b3cad6',
+              'leni':'b64232','pia':'48243d','finn':'ad542e'}.get(name,hair)
+        light={'nika':'6459a3','ida':'ac6278','mila':'7c4464','leni':'f79860',
+               'pia':'934566','ben':'e3eeff'}.get(name,shade(hair,1.52))
+        iris={'ida':'3298a1','nika':'2db795','mila':'bd7827','leni':'2283ae',
+              'pia':'c55248','eve':'729e42','finn':'2fa5c7'}.get(name,shade(iris,1.35))
         def oval(c,x,y,z,rx,ry,rz,a=0,t=0,n=12,r=7):
             b.oval('head',c,x,1.55+y,z,rx,ry,rz,a,t,n,r)
-        def feature(fn,c,x,y,z,rx,ry,rz,a=0):
-            f.oval('head',c,x,1.55+y,z,rx,ry,rz,a,0,10,5,fn)
+        def lock(c,rows,n=9):
+            b.lathe('head',c,rows,n,(0,1.55,0))
         def blink(i,x,y,z):
             v=1.55-y
-            return (0,v*.943 if i==0 else .44*v if i in (2,3) else -.22*v if i==5 else 0,0)
+            return (0,[.965*v,.19*v,.24*v,.66*v+.003,0,-.106*v][i],0)
         def brow(i,x,y,z):
-            slant=abs(x)-.059
-            return (0,[0,slant*.43-.007,.007,.012,-slant*.52+.002,.014][i],0)
+            slant=abs(x)-.051
+            return (0,[0,slant*.43-.005,.005,.009,-slant*.46+.001,.012][i],0)
         def smile(i,x,y,z):
-            arc=(abs(x)/.038)**2
-            return (x*[0,-.17,.08,.23,-.27,-.55][i],
-                    [0,-.012*arc,.008*arc,.019*arc,-.015*arc,.92*(y-1.487)][i],0)
-        def ring(c,x,y,z,r,thick):
-            for i in range(20):
-                a=tau*i/20
-                oval(c,x+r*sin(a),y+r*cos(a),z,.17*r*1.04,thick,thick,-a,n=6,r=4)
-        face=shade(skin,1.03)
-        b.lathe('head',[shade(skin,.9),skin,face,face,face,face,skin],[
-            (-.123,.042,.049,0,-.048),(-.109,.086*jaw,.085,0,-.034),
-            (-.057,.132*jaw,.13,0,-.021),(-.009,.143*jaw,.143,0,-.014),
-            (.066,.147,.147,0,-.007),(.121,.126,.118),(.149,.067,.067)],24,(0,1.55,0))
-        highlight=shade(hair,1.26)
-        for k in [-1,1]:
-            oval(skin,.144*k,-.02,-.001,.032,.043,.027)
-            oval(shade(skin,.88),.153*k,-.022,-.021,.013,.024,.009)
-            if name in ['pia','mila','nika','ida']:
-                oval(BRASS,.157*k,-.061,-.024,.011,.016,.009)
-            x=k*.059
-            scale=.91 if name in ['tom','ben','otto'] else 1.0
-            feature(blink,INK,x,.001,-.146,.025,.034*scale,.011)
-            feature(blink,'fff6df',x,-.002,-.148,.023,.03*scale,.012)
-            feature(blink,iris,x-k*.002,-.001,-.157,.016,.025*scale,.008)
-            feature(blink,'201e2b',x-k*.002,.002,-.162,.011,.018*scale,.005)
-            feature(blink,'ffffff',x-.006,.012,-.167,.0058,.007,.003)
-            feature(brow,shade(hair,.76),k*.063,.05,-.146,.033,.008 if name in ['tom','otto'] else .006,.007,-k*.118)
-            blush='c76d56' if skin not in ['99583f','ac6948'] else '9a453f'
-            oval(blush,.088*k,-.041,-.122,.023,.011,.006,0,.26)
-            if name in ['leni','finn','eve']:
-                for i in range(3): oval('9a4c32',k*(.068+i*.013),-.034-i%2*.008,-.139+i*.008,.003,.003,.003,n=6,r=4)
-        oval(shade(skin,.94),0,-.029,-.156,.017,.017,.019)
-        for j in range(-4,5):
-            feature(smile,'863e36' if name not in ['mila','pia'] else '542232',.008*j,-.071+j*j*.00049,-.148+.00023*j*j,.0065,.0036,.003,.11*j)
-        if name in ['ida','otto','finn']:
-            for k in [-1,1]:
-                ring('423039' if name!='finn' else '895127',.061*k,.001,-.174,.047 if name=='ida' else .043,.004)
-                oval('453633',.132*k,.012,-.095,.004,.005,.089)
-                oval('453633',.119*k,.009,-.171,.018,.005,.005)
-            oval('453633',0,.006,-.175,.021,.005,.004)
-        # Scalp and hairline. Each hairstyle has a different outline in side view too.
-        oval(hair,0,.061,.038,.159,.139,.149,n=20,r=10)
-        oval(hair,0,.111,-.024,.163,.088,.148,n=20)
-        long=name in ['ida','leni','mila','pia','eve','nika']
-        for k in [-1,1]:
-            oval(hair,k*.133,.055,.003,.042,.099,.107,-k*.16)
+            arc=(abs(x)/.025)**2
+            return (x*[0,-.12,.06,.17,-.22,-.48][i],
+                    [0,-.009*arc,.004*arc,.007*arc,-.008*arc,2.6*(y-1.487)][i],0)
+        def ink(fn,col,x0,x1,edge,depth,steps=14):
+            # Two curved rails make a stroke with individually tapered ends.
+            s=f if fn else b
+            for j in range(steps+1):
+                u=2*j/steps-1
+                x=x0+(x1-x0)*j/steps
+                z=depth+3.46*x*x
+                for m,y in enumerate(edge(u)):
+                    s.vertex((x,1.55+y,z),col[m] if isinstance(col,list) else col,'head',fn)
+                p=len(s.v)-4
+                if j: s.faces.extend([(p,p+1,p+3),(p,p+3,p+2)])
+        def dot(fn,col,x,y,width,h,depth):
+            ink(fn,col,x-width,x+width,lambda t:(y-h*sqrt(1-t*t),y+h*sqrt(1-t*t)),depth,12)
+        # From pointed chin to a wide forehead. The eyes sit just outside
+        # the upper cheek and follow its curvature, including from the side.
+        base=shade(skin,1.04)
+        lock([shade(skin,.91),skin,base,base,base,base,skin,skin],[
+            (-.109,.011,.014,0,-.078),(-.097,.043*jaw,.049,0,-.057),
+            (-.073,.081*jaw,.085,0,-.035),(-.042,.109*jaw,.111,0,-.018),
+            (-.008,.121,.124,0,-.008),(.052,.126,.128),(.105,.108,.103),(.14,.051,.056)],30)
+        for k in (-1,1):
+            oval(skin,.121*k,-.015,.001,.022,.035,.02)
+            oval(shade(skin,.81),.127*k,-.017,-.015,.009,.019,.005)
             if long:
-                oval(hair,k*.119,-.013,.064,.061,.125,.088,k*.15)
-                oval(highlight,k*.137,.015,-.085,.019,.082,.026,-k*.069)
-            elif name!='otto':
-                oval(hair,.132*k,.034,-.042,.024,.066,.059,.08*k)
+                oval(BRASS,.13*k,-.046,-.016,.008,.01,.007)
+                lock([trim,CREAM,BRASS],[(-.083,.001,.001,k*.13,-.018),
+                    (-.065,.007,.007,k*.13,-.016),(-.051,.002,.002,k*.13,-.015)],6)
+            x=k*.049
+            h=.65 if mature else .83 if not long else 1.
+            tilt=.006 if name in ['nika','tom','mila','otto'] else .002
+            def upper(t): return .004+tilt*t+.017*h*(1-t*t)**.63
+            def lower(t): return .004+tilt*t-.023*h*(1-t*t)**.79
+            ink(blink,['fff8ee','dedcef'],x-.033,x+.033,lambda t:(lower(k*t),upper(k*t)),-.1354)
+            cx=x-.002*k
+            dot(blink,INK,cx,0,.018,.021*h,-.1362)
+            dot(blink,[shade(iris,1.46),'242239'],cx,.0006,.0156,.019*h,-.137)
+            dot(blink,'271d33',cx,.004*h,.009,.013*h,-.1379)
+            dot(blink,'fffffa',cx-.007,.01*h,.0054,.0053,-.1388)
+            dot(blink,'fff6c1',cx+.009,-.007*h,.0025,.0029,-.1395)
+            ink(blink,'281b2d',x-.033,x+.033,
+                lambda t:(upper(k*t)-.002,upper(k*t)+.0027*(1+k*t)+.001),-.1403)
+            ink(blink,'281b2d',x-.030,x+.030,
+                lambda t:(lower(k*t*.91)-.0012*(1+k*t),lower(k*t*.91)),-.136)
+            a,bx=sorted([.074*k,.093*k])
+            ink(blink,'281b2d',a,bx,lambda t:(.007+tilt+.005*k*t,.012+tilt),-.1408,3)
+            def arch(t):
+                y=.035+(.007 if mature else .003)*t-.006*t*t
+                return y,y+(.008 if mature else .005)*(1.-.83*t*t)
+            ink(brow,shade(hair,.63),x-.033,x+.033,lambda t:arch(t*k),-.1346)
+            for i in range(3):
+                px=k*(.059+i*.006)
+                ink(None,'d77d6e' if name not in ('mila','pia') else '91474c',
+                    px-.0024,px+.0024,lambda t:(-.032+t*.003,-.030+t*.003),-.134,2)
+            if name in ('ida','finn','otto'):
+                metal='593044' if name=='ida' else '3b3142'
+                for j in range(24):
+                    a=tau*j/24
+                    px=x+.041*sin(a)
+                    oval(metal,px,.032*cos(a),-.154+1.86*px*px,.0063,.0019,.002,-a,n=6,r=4)
+                oval(metal,k*.111,.004,-.074,.0025,.003,.071,0,.0)
+                oval(metal,k*.099,.004,-.138,.014,.0026,.002)
+        if name in ('ida','finn','otto'): oval('563444',0,.006,-.155,.012,.002,.002)
+        lock([shade(skin,.81),skin,base],[(-.041,.005,.005,0,-.128),
+             (-.034,.009,.011,0,-.13),(-.013,.003,.002,0,-.128)],6)
+        ink(smile,'863e41' if name not in ('mila','pia') else '602634',-.024,.024,
+            lambda t:(-.065+.005*t*t,-.061+.002*t*t),-.126)
+        # The nape and temples have different lengths and follow the head bone.
+        oval(shade(hair,.89),0,.044,.046,.138,.133,.122,n=22,r=11)
+        oval(hair,0,.101,-.008,.142,.077,.14,n=22,r=9)
+        length={'ida':.222,'nika':.276,'pia':.144,'leni':.097,'mila':.156,'eve':.094}.get(name,.072)
+        for j in range(13):
+            a=pi*(j/12-.5)
+            end=-length+(.026 if long else .012)*cos(5*a+len(name))
+            width=.109 if not long else .125 if name in ('leni','eve') else .14+.034*sin(3*a+len(name))
+            tail=.104 if not long else .141
+            side,back=sin(a),cos(a)
+            lock([shade(hair,.76),hair,hair,shade(hair,1.2),hair],[
+                (end,.0004,.0004,width*side,tail*back+.032),
+                (end*.72,.025,.025,(.131 if long else .118)*side,tail*back+.027),
+                (.001,.032,.032,.124*side,.11*back+.051),
+                (.095,.037,.036,.105*side,.102*back+.029),
+                (.159,.02,.018,.042*side,.051*back+.021)])
+        for k in (-1,1):
+            end=-length if long else -.035
+            lock([shade(hair,.76),hair,hair,light,hair,hair],[
+                (end,.001,.001,k*(.108 if long else .122),-.081 if long else -.045),
+                (.55*end,.016,.018,k*.127,-.065),
+                (.034,.031,.048,k*.112,-.053),
+                (.084,.031,.048,k*.111,-.053),(.094,.031,.047,k*.108,-.052),
+                (.141,.017,.024,k*.069,-.038)])
+        # Individually swept fringe; pastel bands follow each lock.
+        fringe={'nika':[.008,.036,.021,-.006,.032,.017,-.021],
+                'leni':[-.018,.033,.026,.031,.022,.037,-.025],
+                'mila':[-.021,.067,.042,.024,.056,.044,-.029],
+                'ida':[-.015,.036,.052,.043,.018,.042,-.01],
+                'tom':[.002,.048,.041,.067,.031,.006,-.016],
+                'finn':[.001,.029,.035,.011,.041,.052,-.014],
+                'pia':[-.039,.02,.037,.057,.032,.051,-.02]}
+        sweep=-1 if name in ('ida','mila','ben','tom') else 1
+        for j,tip in enumerate(fringe.get(name,[-.012,.052,.056,.038,.06,.033,-.006])):
+            x=(j-3)*.035
+            end=x+.009*sweep if 0<j<6 else x
+            if abs(end)<.033 and long: tip-=.017
+            tip=max(tip,.017) if .036<abs(end)<.079 else tip
+            root=x*.66-.029*sweep
+            z=-.144+3.86*x*x
+            c=shade(hair,1.12 if j%2 else 1.)
+            lock([shade(c,.7),c,c,light,c,c,c],[
+                (tip,.0004,.0005,end,z-.005),(.063+(tip-.04)*.42,.022,.012,x,z-.001),
+                (.083+.006*sin(j),.028,.018,x-.007*sweep,z+.001),
+                (.09+.006*sin(j),.029,.018,x-.009*sweep,z+.002),
+                (.099+.005*sin(j),.03,.019,x-.012*sweep,z+.003),
+                (.134,.029,.023,root,-.106+root*root*3.),
+                (.166-.021*abs(j-3)/3,.023,.02,root*.67,-.037)])
+        if name in ('nika','ida','tom','mila','pia'):
+            for j in range(2 if name=='tom' else 1):
+                lock([hair,light,hair],[(.142,.022,.027,-.03,.002),
+                    (.186,.014,.014,.004+j*.034,-.012),(.206-j*.014,.0005,.001,.061+j*.048,-.022)])
+        if name=='tom':
+            for j in range(7):
+                x=(j-3)*.035
+                lock([hair,shade(hair,1.3),hair],[
+                    (.102,.026,.033,x,-.059),
+                    (.14-.014*abs(j-3),.028,.027,x*1.14,-.048),
+                    (.21-.023*abs(j-3),.001,.001,x*1.43+.03,-.034)])
         if name=='mila':
-            for j in range(10):
-                a=tau*j/10
-                oval(hair if j%2 else highlight,sin(a)*.147,.123+.066*cos(a),.023-.084*cos(a),.076,.088,.096)
-            for k in [-1,1]:
-                for j in range(6):
-                    oval(hair,.15*k,-.025-.044*j,.04+.018*sin(j),.046-.003*j,.052,.044)
-                oval(trim,.15*k,-.238,.034,.038,.016,.036)
+            for k in (-1,1):
+                for i in range(6):
+                    oval(hair if i%2 else shade(hair,1.14),(.154+.011*cos(3*i))*k,
+                         -.073-.031*i,.077,.03,.037,.035,k*.35)
+                oval(trim,.15*k,-.237,.072,.036,.015,.037)
             for j in range(6):
                 a=tau*j/6
-                oval(CREAM,-.137+.031*cos(a),.123+.031*sin(a),-.124,.018,.018,.011)
-            oval(BRASS,-.137,.123,-.134,.018,.018,.009)
-        elif name in ['tom','finn','leni','nika']:
-            for j in range(7):
-                x=-.136+.041*j
-                oval(highlight if j in [1,5] else hair,x,.11+.019*cos(j*1.4),-.131+x*x*2.7,.044,.058,.045,-.68)
-            if name=='leni':
-                oval(hair,0,.136,.164,.124,.113,.1)
-                oval(CREAM,0,.209,.038,.157,.087,.164)
-                for j in range(5): oval('fff7e2',sin(tau*j/5)*.094,.265,cos(tau*j/5)*.083,.081,.072,.088)
-                oval('f9d79c',0,.184,-.017,.17,.029,.167)
-            elif name=='nika':
-                for k in [-1,1]:
-                    oval(hair,k*.126,-.035,.051,.056,.139,.109,k*.28)
-                for j in range(2): oval(trim,.14,.075+j*.019,-.097,.031,.007,.008,.28)
-            elif name=='finn':
-                oval(trim,-.012,.188,.014,.194,.073,.175,.21)
-                oval(shade(trim,.74),-.026,.258,.012,.014,.019,.014)
+                oval(CREAM,-.111+.022*cos(a),.101+.022*sin(a),-.118,.014,.014,.01)
+            oval(BRASS,-.111,.101,-.129,.012,.012,.008)
+        elif name=='nika':
+            for k in (-1,1):
+                lock([hair,light,hair,hair],[
+                    (-.283,.001,.001,k*.216,.148),(-.193,.043,.033,k*.187,.116),
+                    (.042,.046,.048,k*.169,.078),(.117,.012,.017,k*.127,.072)])
+                oval(trim,k*.152,.076,.079,.031,.013,.047,k*.47)
+            for j in range(2): oval(trim,.112,.059+j*.015,-.113,.029,.004,.006,.42)
+        elif name=='leni':
+            oval(CREAM,0,.174,.047,.154,.064,.148)
+            for j in range(7): oval('fff7e2',sin(tau*j/7)*.09,.205,cos(tau*j/7)*.078,.069,.061,.074)
+            oval('f9d79c',0,.149,-.006,.154,.022,.148)
+        elif name=='finn':
+            oval(trim,-.017,.153,.017,.166,.057,.162,.26)
+            oval(shade(trim,.74),-.036,.21,.012,.012,.017,.012)
+        elif name in ('tom','ben','otto'):
+            for k in (-1,1):
+                lock([shade(hair,.71),hair,hair],[(-.079,.001,.001,k*.049,-.113),
+                    (-.057,.025,.008,k*.025,-.126),(-.046,.01,.007,k*.012,-.127)])
+            if name=='tom':
+                lock([hair,hair,shade(hair,.86)],[(-.138,.002,.001,0,-.074),
+                    (-.105,.039,.025,0,-.084),(-.085,.024,.01,0,-.111)])
+            elif name=='ben':
+                oval(trim,0,.144,.016,.157,.082,.157)
+                lock(shade(trim,.87),[(.105,.157,.156),(.141,.159,.156)],24)
             else:
-                for k in [-1,1]: oval(hair,k*.034,-.055,-.146,.038,.014,.01,-k*.22)
-                oval(hair,0,-.11,-.077,.065,.028,.046)
-        else:
-            oval(hair,-.051,.109,-.13,.098,.047,.049,.46)
-            oval(highlight,.084,.105,-.106,.084,.045,.049,-.69)
-            if name in ['ben','otto','eve']:
-                brim=trim if name=='ben' else coat if name=='otto' else 'd69a4b'
-                if name=='ben':
-                    oval(hair,0,-.092,-.041,.134,.067,.102)
-                    for k in [-1,1]: oval(hair,k*.032,-.057,-.142,.044,.018,.019,-k*.26)
-                    oval(brim,0,.15,.016,.179,.104,.18)
-                    b.lathe('head',shade(brim,.9),[(1.648,.177,.169),(1.691,.18,.174)],24)
-                elif name=='otto':
-                    oval(coat,0,.164,0,.182,.066,.177)
-                    oval('273442',0,.112,-.107,.162,.014,.121)
-                    oval(BRASS,0,.16,-.177,.022,.021,.008)
-                    for k in [-1,1]: oval(hair,k*.037,-.055,-.145,.044,.019,.014,-k*.21)
-                else:
-                    oval(brim,0,.157,.013,.17,.106,.166)
-                    oval('edbd65',0,.123,.007,.279,.019,.246)
-                    b.lathe('head',trim,[(1.677,.17,.172),(1.709,.163,.163)],24)
-                    for i in range(6): oval(hair,.134,.018-i*.043,.125,.051-i*.004,.056,.056)
-            elif name=='ida':
-                oval(hair,0,.145,.154,.107,.099,.103)
-                oval(BRASS,0,.135,.134,.114,.019,.104)
-            else:
-                for k in [-1,1]:
-                    for i in range(4): oval(hair,k*(.129+.008*i),.063-i*.046,.068,.071,.073,.079)
-                oval(trim,-.111,.176,-.068,.083,.026,.057,-.21)
-                oval(trim,-.132,.188,-.066,.027,.073,.042,.04)
+                oval(coat,0,.143,0,.158,.057,.153)
+                oval('273442',0,.103,-.113,.139,.012,.108)
+                oval(BRASS,0,.139,-.147,.018,.019,.008)
+        elif name=='eve':
+            oval('d69a4b',0,.144,.013,.149,.092,.146)
+            oval('edbd65',0,.119,.007,.249,.016,.223)
+            lock(trim,[(.12,.15,.152),(.151,.146,.146)],24)
+        elif name=='pia':
+            for k in (-1,1):
+                oval(hair,k*.12,.127,.072,.067,.07,.07)
+                oval(trim,k*.142,.106,.022,.046,.014,.031,k*.42)
+        elif name=='ida':
+            oval(hair,0,.127,.139,.084,.08,.092)
+            oval(BRASS,0,.116,.135,.091,.013,.093)
 
     def save(self,path):
         blob=bytearray()

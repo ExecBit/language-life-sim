@@ -84,19 +84,23 @@ func rim():
 		pave(k*21.59,.026,29,35.1,6,"ae7954",2)
 		for j in range(7):
 			item("rock-largea" if j%2 else "rock-largec",k*(13+j*6),-1.42,61+sin(j)*6,8+j*.42)
+	# Low islands leave channels between the headlands. Keep the same
+	# number of draws from the seeded generator as the old backdrop.
 	for j in range(-4,5):
-		orb("497680",j*22,-3,94,46,rng.randf_range(13,31),23)
+		var relief=rng.randf_range(13,31)
+		var x=j*26.
+		var z=114.+12.*sin(j*3.7)
+		orb("507a76",x,-4,z,46,relief,28)
+		orb("bdab80",x,-3.18,z-1.,54,5.3,34)
+		for a in 6:
+			var u=(a-2.5)*3.
+			var level=-4.+relief*.5*sqrt(1.-u*u/529.)
+			var height=4.+1.8*cos(5.1*j+a*1.67)
+			piece("345f57",x+u,level+height*.31,z,2.8,height,2.8,"spire")
 	flush()
 
 func water():
-	var ocean=MeshInstance3D.new()
-	ocean.mesh=PlaneMesh.new()
-	ocean.mesh.size=Vector2(256,209)
-	ocean.position=Vector3(0,-1.07,42)
-	ocean.material_override=ShaderMaterial.new()
-	ocean.material_override.shader=preload("tide.gdshader")
-	ocean.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ocean)
+	# The regional tide surface continues through the canal and out to sea.
 	for b in [["boat-sail-a",27,39,9,-66],["boat-sail-b",-19,49,12,25],["boat-row-large",-1.56,13,4,0],
 			["boat-fishing-small",15,36,6.1,80],["boat-row-large",2,-8,3.8,9],["buoy",0,38,1.4,0],["buoy",-4,38,1.4,0]]:
 		item(b[0],b[1],-1.29,b[2],b[3],b[4])
@@ -315,5 +319,5 @@ func promenade():
 	loc(0,0,0)
 	for pos in [[-30,15,-58],[26,18,-65],[-65,23,-4],[74,17,7],[32,19,77],[-44,16,67]]:
 		for i in range(-3,4):
-			orb("fffaea",pos[0]+i*3.1,pos[1],pos[2]+sin(i)*3,12.25,8.-1.4*absf(i),10.18)
+			orb("fffaea",pos[0]*2.1+i*6.2,pos[1]*3.1,pos[2]*2.1+sin(i)*6,24.5,16.-2.8*absf(i),20.36)
 	flush()

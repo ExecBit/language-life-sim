@@ -14,9 +14,8 @@ var wagon=preload("wagon.gd").new()
 var look=Vector2.ZERO
 var chase=0.
 var acceleration=0.
-var gear=1
 var bus_wheels=[]
-var hum=AudioStreamPlayer.new()
+var motor=preload("motor.gd").new()
 var glass=StandardMaterial3D.new()
 
 func setup(game):
@@ -24,7 +23,7 @@ func setup(game):
 	add_child(car)
 	add_child(bus)
 	add_child(camera)
-	add_child(hum)
+	add_child(motor)
 	camera.fov=65
 	camera.near=.042
 	car.position=Valley.CAR
@@ -45,24 +44,6 @@ func setup(game):
 	car.add_child(wagon)
 	build_bus(bus)
 	bus.hide()
-	var loop=AudioStreamWAV.new()
-	var bytes=PackedByteArray()
-	var noise=RandomNumberGenerator.new()
-	noise.seed=1804
-	var air=0.
-	for i in 16000:
-		var t=i*TAU/16000.
-		air=lerpf(air,noise.randf_range(-1.,1.),.147)
-		var pulse=t*44.+.43*sin(t*12)+.19*sin(t*7.)
-		var motor=36.*sin(pulse)+17.*sin(2.*pulse)+9.*sin(3.*pulse)
-		motor+=6.*sin(t*22.)+5.*sin(t*177.)+air*(26.+14.*cos(pulse))
-		bytes.append(clampi(int(128.+motor),0,255))
-	loop.data=bytes
-	loop.mix_rate=16000
-	loop.loop_mode=AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end=16000
-	hum.stream=loop
-	hum.volume_db=-23.
 
 func window_panel(root,at,yaw,width,h):
 	var surface=MeshInstance3D.new()
@@ -146,12 +127,13 @@ func begin():
 	steering=0.
 	look=Vector2.ZERO
 	chase=bus.rotation.y if bus_route else car.rotation.y
-	gear=1
+	g.ui.dial.visible=bus_route.is_empty()
 	if not bus_route and (g.s.d.minute<420 or g.s.d.minute>=1140): wagon.lights(true)
 	acceleration=0.
 	camera.current=true
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	hum.play()
+	motor.start(not bus_route.is_empty())
+	g.ui.dial.display(0.,1,motor.rpm,wagon.headlights,false)
 	follow()
 
 func route(event):
@@ -176,7 +158,8 @@ func route(event):
 		else: g.ui.message("Сначала остановитесь   ·   Пробел")
 
 func stop():
-	hum.stop()
+	motor.stop()
+	g.ui.dial.hide()
 	bus.hide()
 	g.ui.cross.show()
 	g.p.camera.current=true
@@ -257,7 +240,7 @@ func down(key):
 
 func road_limit():
 	var pos=Vector2(car.position.x,car.position.z)
-	if absf(pos.y-Valley.road(pos.x))<4.2: return 17.
+	if absf(pos.y-Valley.road(pos.x))<4.2: return 30.
 	for lane in g.map.lanes:
 		for i in range(1,lane.size()):
 			if pos.distance_squared_to(Geometry2D.get_closest_point_to_segment(pos,lane[i-1],lane[i]))<10.4: return 10.
@@ -273,7 +256,9 @@ func drive(dt):
 	elif throttle==0:
 		speed=move_toward(speed,0.,dt*(1.15+absf(speed)*.089))
 	else:
-		var pull=6.7 if absf(speed)<9 else 4.1
+		var pull=6.7 if absf(speed)<9 else 4.1 if speed<19. else 2.75
+		if motor.shift>.09: pull*=.34
+		if speed>limit: pull=9.
 		speed=move_toward(speed,limit if throttle>0 else -4.7,dt*pull)
 	var axis=down(KEY_A)-down(KEY_D)
 	var lock_angle=.574/(1.+absf(speed)*.104)
@@ -288,19 +273,15 @@ func drive(dt):
 	elif car.move_and_collide(delta): speed=0.
 	acceleration=lerpf(acceleration,clampf((speed-old_speed)/dt,-12.,7.),1.-exp(-dt*7.))
 	wagon.update(dt,speed,steering,braking)
-	if speed>13.: gear=3
-	elif speed>7.5 and (gear<3 or speed<11.5): gear=2
-	elif speed<6.: gear=1
-	hum.pitch_scale=lerpf(hum.pitch_scale,.81+absf(speed)*.227/[1.,1.61,2.1][gear-1],1.-exp(-dt*15.))
-	hum.volume_db=lerpf(hum.volume_db,-19. if throttle else -25.,1.-exp(-dt*9.))
+	motor.update(dt,speed,throttle!=0 and not braking,seats)
+	g.ui.dial.display(speed,motor.gear,motor.rpm,wagon.headlights,braking)
 
 func follow():
 	var riding=not bus_route.is_empty()
 	var root=bus if riding else car
 	var dt=get_physics_process_delta_time()
 	if riding:
-		hum.pitch_scale=1.86
-		hum.volume_db=-23.
+		motor.update(dt,23.,progress<.13,seats,true)
 	chase=lerp_angle(chase,root.rotation.y,1.-exp(-dt*9.))
 	if seats:
 		camera.position=root.to_global(Vector3(-.413,1.32,.187) if not riding else Vector3(.476,2.31,-3.39))
@@ -319,10 +300,9 @@ func follow():
 	if riding:
 		g.ui.aim.text="7   ›   "+Valley.NAMES[bus_route[1]]+"      V   вид       E   доехать"
 	else:
-		var ratio="R" if speed<-.05 else "D"+str(gear)
-		var hints="   ·   L  свет    V  вид    E  выйти" if absf(speed)<.7 else "   ·   Пробел  тормоз    V  вид"
-		if seats and absf(speed)>=.7: hints=""
-		g.ui.aim.text="%s   %d км/ч"%[ratio,roundi(absf(speed)*3.6)]+("   ☀" if wagon.headlights else "")+hints
+		g.ui.aim.text="W / S   ход     L   фары     V   вид     E   выйти" if absf(speed)<.7 else ""
+		if absf(speed)>=.7 and absf(speed)<6.: g.ui.aim.text="Пробел   тормоз     V   вид"
+	g.ui.aim.visible=not g.ui.aim.text.is_empty()
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:

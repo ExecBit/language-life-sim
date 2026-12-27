@@ -632,6 +632,7 @@ func journey():
 
 func screens():
 	await key(KEY_ESCAPE)
+	await shot("pause-regular")
 	await click("Настройки")
 	await shot("options")
 	var sliders=g.ui.main.find_children("*","HSlider",true,false)
@@ -642,6 +643,7 @@ func screens():
 	await shot("enlarged")
 	print("OPTIONS ",g.p.MOUSE_SENS," ",AudioServer.get_bus_volume_db(0)," ",get_window().content_scale_size)
 	await click("Назад")
+	await shot("pause-large")
 	await click("Другие действия")
 	await shot("other")
 	await click("Подключение")
@@ -789,7 +791,8 @@ func road_trip():
 	await shot("car")
 	await walk(-42.45,-16)
 	await aim_use("car",Vector3(-45,.94,-14.45))
-	check(g.mode=="ride","enter car")
+	check(g.mode=="ride" and g.ui.dial.visible,"enter car")
+	check(g.ride.motor.stems[0].playing and g.ride.motor.stems[5].playing,"starter and idle")
 	await shot("ride")
 	await key(KEY_L)
 	check(g.ride.wagon.headlights,"lights")
@@ -826,8 +829,13 @@ func highway():
 	var car=g.ride.car
 	var west=false
 	var peak_error=0.
+	var fastest=0.
 	var views=[-141,-341,-586,-715,-781,-895,-1084,-1260,-1390,-1560]
-	while car.position.x> -1676.:
+	while car.position.x> -1656.:
+		if g.ride.speed>fastest:
+			fastest=g.ride.speed
+			if fastest>=30.:
+				check(g.ride.motor.gear==5 and g.ui.dial.velocity==108,"fifth gear and speed readout")
 		await get_tree().physics_frame
 		var point=car.position.x-8.5
 		# Pull away from the gate onto the right-hand lane.
@@ -853,10 +861,11 @@ func highway():
 			return
 	for k in [KEY_W,KEY_A,KEY_D]: push(k,false)
 	push(KEY_SPACE,true)
-	await delay(1.6)
+	await delay(2.42)
 	push(KEY_SPACE,false)
 	measure()
-	print("HIGHWAY ",car.position," max lateral error ",peak_error)
+	print("HIGHWAY ",car.position," max lateral error ",peak_error," peak km/h ",fastest*3.6)
+	check(is_equal_approx(fastest,30.) and is_zero_approx(g.ride.speed),"top speed and brakes")
 	check(west and absf(car.position.x+1690.)<9 and peak_error<2.32,"stay on the highway")
 	await shot("road-end")
 	push(KEY_S,true)
@@ -867,6 +876,8 @@ func highway():
 	push(KEY_SPACE,false)
 	await key(KEY_E)
 	check(g.mode=="walk" and g.p.position.x< -1670,"leave car in Weiden")
+	check(not g.ui.dial.visible,"parked instruments")
+	for stem in g.ride.motor.stems: check(not stem.playing,"engine stopped")
 	await save_reload()
 	check(g.ride.car.position.x< -1670 and g.p.position.x< -1670,"resume in Weiden")
 
@@ -930,6 +941,66 @@ func developer():
 	await key(KEY_F8)
 	check(g.life.debug,"enter dev mode")
 	await shot("debug")
+	await key(KEY_F8)
+	check(g.mode=="walk" and g.life.debug,"close test panel")
+	await key(KEY_F8)
+	await click("Noclip")
+	check(g.mode=="flight" and g.flight.current,"flight entered in copy")
+	push(KEY_W,true)
+	await delay(1.43)
+	push(KEY_W,false)
+	check(g.flight.position.z< -24. and g.p.position.distance_to(before)<.22,"pass through closed door")
+	await shot("through-door")
+	push(KEY_E,true)
+	await delay(2.37)
+	push(KEY_E,false)
+	check(g.flight.position.y>7.5,"ascend through roof")
+	var pitch=InputEventMouseMotion.new()
+	pitch.relative=Vector2(0,1.27)/deg_to_rad(g.p.MOUSE_SENS)
+	pitch.screen_relative=pitch.relative
+	get_viewport().push_input(pitch,true)
+	await delay(.12)
+	check(g.flight.rotation.x<-.92,"free look")
+	await shot("roof")
+	var inland=InputEventMouseMotion.new()
+	inland.relative=Vector2(2.42,-.8)/deg_to_rad(g.p.MOUSE_SENS)
+	inland.screen_relative=inland.relative
+	get_viewport().push_input(inland,true)
+	await delay(.25)
+	await shot("above-town")
+	var wheel=InputEventMouseButton.new()
+	wheel.button_index=MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed=true
+	get_viewport().push_input(wheel,true)
+	await delay(.12)
+	check(g.flight.gain>1.3,"wheel speed")
+	wheel=wheel.duplicate()
+	wheel.button_index=MOUSE_BUTTON_WHEEL_DOWN
+	get_viewport().push_input(wheel,true)
+	await delay(.12)
+	check(is_equal_approx(g.flight.gain,1.),"wheel reset")
+	push(KEY_Q,true)
+	await delay(1.82)
+	push(KEY_Q,false)
+	check(g.flight.position.y<8.,"descend")
+	await key(KEY_ESCAPE)
+	check(g.mode=="walk" and g.p.position.distance_to(before)<.22,"flight cancel")
+	await key(KEY_F9)
+	push(KEY_D,true)
+	await delay(.53)
+	push(KEY_D,false)
+	await key(KEY_F9)
+	check(g.mode=="walk" and g.p.position.x>before.x+2.7,"safe landing")
+	var prior=g.p.position
+	await key(KEY_F9)
+	push(KEY_SHIFT,true)
+	push(KEY_W,true)
+	await delay(.86)
+	push(KEY_W,false)
+	push(KEY_SHIFT,false)
+	await key(KEY_F9)
+	check(g.p.position.distance_to(prior)<.35,"unsafe landing refused")
+	await key(KEY_F8)
 	await click("Предметы")
 	await key(KEY_F8)
 	await click("16∶00")
@@ -941,6 +1012,8 @@ func developer():
 	await key(KEY_F8)
 	await click("Завершить тест")
 	check(not g.life.debug and g.s.d.coins==2 and g.p.position.distance_to(before)<.25 and g.s.inventory().is_empty(),"restore original state")
+	await key(KEY_F9)
+	check(g.mode=="walk","flight disabled outside test")
 	if "english" not in args: return
 	await visit("ida")
 	await interact("lessons")

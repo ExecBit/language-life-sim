@@ -93,8 +93,12 @@ func countryside():
 	plots.seed=30778
 	var water_plane=MeshInstance3D.new()
 	water_plane.mesh=PlaneMesh.new()
-	water_plane.mesh.size=Vector2(2240,920)
-	water_plane.position=Vector3(-949,-1.12,26)
+	# One plane beyond the camera's far clip, also when looking down
+	# from the upper limit of the developer camera.
+	water_plane.mesh.size=Vector2(12000,12000)
+	water_plane.mesh.subdivide_width=23
+	water_plane.mesh.subdivide_depth=23
+	water_plane.position=Vector3(-949,-1.07,26)
 	water_plane.material_override=ShaderMaterial.new()
 	water_plane.material_override.shader=preload("tide.gdshader")
 	water_plane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

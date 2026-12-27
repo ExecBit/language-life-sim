@@ -54,7 +54,7 @@ def build(stage):
         for script in (V/folder).glob("*.gd"):
             copy(script.relative_to(ROOT))
     for path in (V/"art").rglob("*"):
-        if path.suffix in (".glb",".png",".import") and not path.name.endswith(".vrm.import"):
+        if path.suffix in (".glb",".png",".wav",".import") and not path.name.endswith(".vrm.import"):
             copy(path.relative_to(ROOT))
     for shader in (V/"visual").glob("*.gdshader"):
         copy(shader.relative_to(ROOT))
