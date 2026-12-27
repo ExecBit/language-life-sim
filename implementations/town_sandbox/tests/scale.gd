@@ -49,7 +49,9 @@ func probe():
 		var shape=game.map.targets[k].get_child(0).shape
 		print("HIT ",k," ",shape.size)
 		check(absf(shape.size.y-STATIONS[k])<.025,k+" hit height")
-	if "stride" in OS.get_cmdline_user_args(): await measure_stride()
+	if "stride" in OS.get_cmdline_user_args():
+		await measure_stride()
+		await measure_faces()
 	if out!="" and DisplayServer.get_name()!="headless":
 		DirAccess.make_dir_recursive_absolute(out)
 		await compare()
@@ -159,6 +161,36 @@ func measure_stride():
 		check(peak<.015,id+" support height")
 		check(absf(speed-actor.pace)<.075,id+" contact speed (use --fixed-fps 60)")
 		game.map.rest(actor)
+
+func measure_faces():
+	# Sample the actual imported morphs, including a blink during a smile.
+	var peaks={}
+	for id in game.map.actors:
+		var actor=game.map.actors[id]
+		if not actor.avatar_path_in_use.contains("/art/residents/"): continue
+		if actor.syllable!=6 or actor.blink!=0 or actor.expression_channels.size()!=7:
+			check(false,id+" expression channels")
+			continue
+		actor.process_mode=PROCESS_MODE_INHERIT
+		actor.set_emotion("happy")
+		actor.blink_due=.46
+		actor.play_motion("talk",game.map.MOTIONS+"EmotesSocial/talk_animate_hands.fbx")
+		peaks[id]=Vector2.ZERO
+	for tick in 96:
+		await get_tree().process_frame
+		for id in peaks:
+			var face=game.map.actors[id].face_mesh
+			var mouth=face.get_blend_shape_value(6)
+			var lid=face.get_blend_shape_value(0)
+			peaks[id]=Vector2(maxf(peaks[id].x,mouth),maxf(peaks[id].y,lid))
+	for id in peaks:
+		var actor=game.map.actors[id]
+		check(peaks[id].x>.5,id+" mouth movement")
+		check(peaks[id].y>.5 and peaks[id].y<.7,id+" blink with smile")
+		check(is_zero_approx(actor.face_mesh.get_blend_shape_value(6)),id+" mouth did not settle")
+		actor.set_emotion("neutral")
+		game.map.rest(actor)
+	print("FACES ",peaks.size())
 
 func sample(id,a):
 	if frame_number<36: return

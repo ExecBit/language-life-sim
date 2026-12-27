@@ -23,6 +23,8 @@ var expression_from: Dictionary = {}
 var expression_target: Dictionary = {}
 var pace := 1.36
 var short_stride := false
+var syllable := -1
+var mouth_time := 0.0
 var blink := 13
 var blink_due := randf_range(1.0,4.0)
 var expression_tween := 1.0
@@ -93,6 +95,9 @@ func _ready() -> void:
 			break
 	match expression_channels.size():
 		6: blink=0
+		7:
+			blink=0
+			syllable=6
 		39:
 			expression_presets={"angry":"morph_2","joy":"morph_3","sorrow":"morph_1","fun":"morph_0"}
 			blink=10
@@ -138,6 +143,8 @@ func _ready() -> void:
 		var target_bone := str(animation.track_get_path(track).get_subname(0))
 		if target_bone not in ["J_Bip_L_UpperArm", "J_Bip_R_UpperArm"]: continue
 		var clearance_angle=18.0 if avatar_path_in_use.get_file() in ["HairSample_Female.vrm","Victoria_Rubin.vrm"] else 10.0
+		if avatar_path_in_use.contains("/art/residents/"):
+			clearance_angle=6.5
 		var angle := deg_to_rad(clearance_angle if target_bone == "J_Bip_L_UpperArm" else -clearance_angle)
 		var clearance := Quaternion(Vector3(0, 0, 1), angle)
 		for key in animation.track_get_key_count(track):
@@ -189,14 +196,24 @@ func fade_expression_to_rest() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(face_mesh): return
 	blink_due-=delta
-	if blink_due<-.18: blink_due=randf_range(2.6,5.1)
+	if blink_due<-.2: blink_due=randf_range(2.6,5.1)
 	if blink<expression_channels.size():
-		face_mesh.set_blend_shape_value(blink,clampf(1.-absf(blink_due+.09)/.09,0,1))
+		var close=clampf((.10-absf(blink_due+.10))/.078,0,1)
+		if syllable>=0:
+			# The smile morph already closes the eyes partway.
+			close*=1.-.52*face_mesh.get_blend_shape_value(3)
+		face_mesh.set_blend_shape_value(blink,close)
+	# A brief silent mouth gesture follows the two existing speaking clips.
+	if syllable>=0 and mouth_time>0.:
+		mouth_time=maxf(0.,mouth_time-delta)
+		var pulse=.43+.34*sin(mouth_time*28.)+.18*sin(mouth_time*17.)
+		var weight=pulse*smoothstep(0.,.16,mouth_time)
+		face_mesh.set_blend_shape_value(syllable,weight)
 	if expression_tween>=1.: return
 	expression_tween = minf(1.0, expression_tween + delta * 3.0)
 	var blend := smoothstep(0.0, 1.0, expression_tween)
 	for channel in expression_target:
-		if expression_channels[channel]==blink: continue
+		if expression_channels[channel] in [blink,syllable]: continue
 		var value := lerpf(float(expression_from[channel]), float(expression_target[channel]), blend)
 		face_mesh.set_blend_shape_value(expression_channels[channel], value)
 
@@ -204,6 +221,9 @@ func _process(delta: float) -> void:
 # stride edits and hem corrections within this scene.
 var motion_cache={}
 func play_motion(clip: String, path: String) -> void:
+	if syllable>=0:
+		mouth_time=1.42 if clip=="talk" else .85 if clip=="wave" else 0.
+		face_mesh.set_blend_shape_value(syllable,0.)
 	var skirt=avatar_path_in_use.get_file() in ["HairSample_Female.vrm","Victoria_Rubin.vrm"]
 	var key_id=[clip,path,skeleton_path,skirt,short_stride]
 	if not library.has_animation(clip) and motion_cache.has(key_id):
