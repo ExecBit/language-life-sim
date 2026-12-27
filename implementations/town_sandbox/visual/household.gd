@@ -9,6 +9,7 @@ var held=""
 var preview_ok=false
 var facing=0.
 var flag=Node3D.new()
+var provisions=[]
 var glazing:StandardMaterial3D
 
 func homes():
@@ -176,20 +177,31 @@ func hinge(id,room,x,z,width,sign_x,direction,paint,opened,title,yaw=0.):
 	var key=id+"_"+room
 	var old=basis_local
 	basis_local=basis_local*Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
-	var leaf=solid(0,0,0,width,2.17,.092,key)
-	leaf.get_child(0).position=Vector3(width*.5*sign_x,1.126,0)
+	var h=1.86 if room=="fridge" else 2.17
+	var leaf=solid(0,0,0,width,h,.092,key)
+	leaf.get_child(0).position=Vector3(width*.5*sign_x,.041+h*.5,0)
 	loc(0,0,0)
 	var cx=width*.5*sign_x
-	piece(paint,cx,1.128,0,width,2.166,.084)
-	for k in [-1,1]:
-		for i in [0,1]:
-			var y=.604+i*1.06
-			piece(WOOD,cx,y,k*.047,width-.21,.917,.029)
-			piece(paint,cx,y,k*.066,width-.262,.858,.021)
-		var end=sign_x*(width-.158)
-		piece(INK,end,1.052,k*.084,.083,.194,.028)
-		piece(GOLD,end-sign_x*.051,1.09,k*.122,.174,.038,.086)
-		for y in [.29,1.93]: post(INK,sign_x*.044,y,k*.051,.048,.14)
+	if room=="fridge":
+		piece(paint,cx,.971,0,width,h,.085)
+		piece(INK,cx,1.41,-.047,width,.02,.012)
+		for y in [1.035,1.63]:
+			piece(INK,-.766,y,-.079,.054,.36,.078)
+			piece(TRIM,-.766,y,-.13,.052,.365,.035)
+		piece("ffefb6",-.352,1.148,-.052,.216,.281,.012,"box",Vector3(0,0,-.153))
+		for i in 4: piece(WOOD,-.359,1.186-i*.037,-.063,.132-i*.008,.009,.012,"box",Vector3(0,0,-.153))
+		for i in 3: orb([RED,GOLD,GREEN][i],-.323+i*.093,1.27+i*.12,-.073,.063,.063,.038)
+	else:
+		piece(paint,cx,1.128,0,width,2.166,.084)
+		for k in [-1,1]:
+			for i in [0,1]:
+				var y=.604+i*1.06
+				piece(WOOD,cx,y,k*.047,width-.21,.917,.029)
+				piece(paint,cx,y,k*.066,width-.262,.858,.021)
+			var end=sign_x*(width-.158)
+			piece(INK,end,1.052,k*.084,.083,.194,.028)
+			piece(GOLD,end-sign_x*.051,1.09,k*.122,.174,.038,.086)
+			for y in [.29,1.93]: post(INK,sign_x*.044,y,k*.051,.048,.14)
 	flush(leaf)
 	basis_local=old
 	doors[key]=[leaf.rotation.y,leaf.rotation.y+direction*sign_x*PI*.5,opened,title]
@@ -223,6 +235,48 @@ func bath(id,accent):
 	titles[id+"_tap"]="Умыться"
 	flush()
 	hinge(id,"bath",-2.19,3.031,1.213,1,-1,accent,false,"Ванная",PI*.5)
+func pantry(id,accent):
+	# A wall rack over the storage chest leaves the sink and hob accessible.
+	for x in [1.935,3.105]:
+		piece(WOOD,x,1.584,-.575,.061,1.174,.094)
+		for y in [1.143,1.635]: piece(OAK,x,y,-.736,.056,.069,.365)
+	for y in [1.208,1.710]: piece(WOOD,2.52,y,-.731,1.38,.059,.414)
+	for i in 5: post(TRIM,2.183,1.259+.037*i,-.767,.303,.032)
+	for i in 3:
+		var x=2.522+i*.208
+		post([accent,TRIM,accent][i],x,1.355,-.726,.146,.219)
+		post(OAK,x,1.476,-.726,.156,.029)
+		item("mug",2.029+i*.221,1.744,-.754,.185,26+i*31)
+	item("honey",2.922,1.745,-.738,-.276)
+	# Enamel refrigerator, recessed shelves, double skin and a hinged door.
+	var x0=3.756
+	piece(INK,x0,.964,-.604,.913,1.85,.131)
+	piece("e0f1df",x0,.967,-.682,.836,1.79,.047)
+	for k in [-1,1]:
+		piece(accent,x0+k*.426,.977,-.917,.067,1.86,.757)
+		piece(accent,x0,.976+k*.902,-.917,.908,.067,.757)
+	for i in 4: piece("acd6cf",x0,.423+i*.355,-.953,.788,.032,.529)
+	for i in 3:
+		post([TRIM,accent,TRIM][i],x0-.184+.177*i,1.286,-.962,.121,.254)
+		post(RED,x0-.184+.177*i,1.428,-.962,.086,.031)
+	item("bowl",x0,.799,-.974,.414)
+	for i in 3:
+		var fruit=Node3D.new()
+		add_child(fruit)
+		provisions.append([fruit,"apple",i])
+		item("apple",x0+(i-1)*.125,.879,-.964,.137,i*89,fruit)
+	var loaf=Node3D.new()
+	add_child(loaf)
+	provisions.append([loaf,"bread",0])
+	item("loaf",x0,.444,-.958,.468,11,loaf)
+	# Only the recessed front accepts input. Neither side gives access.
+	solid(x0,.977,-.858,.906,1.88,.62)
+	solid(x0,.977,-1.233,.774,1.759,.128,id+"_shelf")
+	for k in [-1,1]: solid(x0+k*.424,.977,-1.226,.07,1.88,.136)
+	titles[id+"_shelf"]="Проверить продукты"
+	flush()
+	hinge(id,"fridge",4.191,-1.366,.87,-1,1,accent,false,"Холодильник")
+
 func interior(id,accent):
 	var light=OmniLight3D.new()
 	light.position=basis_local*Vector3(0,2.38,1.52)
@@ -240,28 +294,34 @@ func interior(id,accent):
 	piece(TRIM,.958,1.38,3.768,.116,.15,.057)
 	solid(.958,1.38,3.801,.246,.279,.115,key)
 	titles[key]="Выключатель"
+	pantry(id,accent)
 	# Kitchen, deep worktop, stove, pots, crockery, tiled floor
 	pave(2.22,.048,-2.14,4.24,3.31,"f3ddae",3)
 	for j in 3:
 		var x=1.+j*1.315
-		item("kitchensink" if j==1 else "kitchencabinet",x,.055,-3.39,1.314)
-		if j!=1: item("kitchencabinetupper",x,1.65,-3.58,1.21)
+		item("kitchensink" if j==1 else "kitchencabinet",x,.055,-3.411,1.314,0,self,.823)
+		if j!=1: item("kitchencabinetupper",x+(j-1)*.081,1.65,-3.57,1.063)
 		if j==0:
-			item("cutting-board",x,.916,-3.35,.728)
-			item("loaf",x,.944,-3.36,.51)
+			item("cutting-board",x+.212,.916,-3.27,.639,8)
+			item("kitchencoffeemachine",x-.342,.916,-3.47,-.568)
+			item("cooking-spoon",x+.212,.95,-3.27,.378,15)
 		if j==2:
 			piece(INK,x,.928,-3.38,1.02,.024,.604)
+			piece(INK,x,.501,-2.968,.887,.681,.071)
+			piece("446572",x,.475,-2.922,.729,.398,.038)
+			piece(TRIM,x,.705,-2.881,.68,.044,.058)
+			for k in [-1,0,1]: orb(TRIM,x+k*.258,.776,-2.921,.073,.073,.054)
 			for k in [-1,1]: post("6d6260",x+.249*k,.95,-3.38,.371,.032)
 			item("bowl",x-.249,.973,-3.38,.366)
-	solid(2.24,.47,-3.39,4.03,.903,.799,id+"_cook")
+	solid(2.318,.47,-3.372,3.951,.903,.903,id+"_cook")
 	titles[id+"_cook"]="Приготовить завтрак"
 	if id!="home":
 		item("bedsingle",-2.89,.04,-2.22,2.04)
 		solid(-2.89,.39,-2.22,1.,.75,2.03)
 		item("sidetabledrawers",-3.63,.04,.436,-.798)
 		item("flower-purplea",-3.63,.838,.436,-.53)
-		item("chest",3.44,.05,-1.62,1.19)
-		solid(3.44,.4,-1.62,1.2,.78,.67,id+"_chest")
+		item("chest",2.52,.055,-.963,.843,180)
+		solid(2.52,.44,-.963,.827,.796,.843,id+"_chest")
 		titles[id+"_chest"]="Заглянуть в сундук"
 	item("cabinetbeddrawer",-3.93,.04,-3.14,-.592)
 	item("lamproundtable",-3.93,.632,-3.14,-.53)
@@ -310,6 +370,8 @@ func moveable(id,suffix,art,title,x,y,z,size,yaw=0):
 	titles[key]=title+"   ·   поднять"
 
 func refresh_homes(s):
+	for prop in provisions:
+		prop[0].visible=(s.d.apples if prop[1]=="apple" else s.amount("bread"))>prop[2]
 	flag.visible=false
 	for record in s.d.social.values():
 		if record.get("letter",INF)<=s.d.day and not record.get("read",false): flag.visible=true

@@ -281,7 +281,7 @@ const ENTRANCE={"home":[-27,-24],"ida":[-12,-23.8],"leni":[12,-23.89],"mila":[28
 const CHAIR={"lessons":[-9.51,-27.03],"flour":[9.79,-24.43],"mix":[10.04,-27.38],"oven":[13.98,-27.42],
 	"wood":[27.2,-6.81],"saw":[30.12,-6.84],"join":[30.01,-1.23],
 	"stem_t":[25.37,-28.39],"stem_r":[25.45,-25.34],"bind":[30.03,-27.18],
-	"coffee":[-24.93,9.25],"bench":[10.3,-2.62],"bed":[-28.03,-27.21],"store":[-25.24,-27.12]}
+	"coffee":[-24.93,9.25],"bench":[10.3,-2.62],"bed":[-28.03,-27.21],"store":[-24.96,-28.17]}
 var place="home"
 var inside=false
 var side=""
@@ -738,8 +738,34 @@ func housing():
 	await key(KEY_ESCAPE)
 	await lobby()
 	await interact("store")
-	await shot("kitchen")
+	await shot("storage")
 	await key(KEY_ESCAPE)
+	await walk(-25.54,-27.12)
+	await face(Vector3(-24,.405,-28))
+	await shot("kitchen-before-angle")
+	await face(Vector3(-24.18,1.12,-29.67))
+	await shot("kitchen")
+	await walk(-24.96,-28.17)
+	await aim_use("home_cook",Vector3(-24.48,.899,-29.39))
+	check(g.mode=="use","reach worktop")
+	await key(KEY_ESCAPE)
+	await face(Vector3(-23.38,1.14,-26.887))
+	check(g.aim()!="home_shelf","no access through fridge side")
+	await walk(-23.92,-28.34)
+	await face(Vector3(-23.32,1.147,-27.366))
+	check(g.aim()=="home_fridge","door blocks shelf")
+	await shot("pantry")
+	await aim_use("home_fridge",Vector3(-23.24,1.345,-27.366))
+	check(g.s.d.doors.get("home_fridge",false),"open fridge")
+	await face(Vector3(-23.27,1.011,-27.14))
+	await shot("fridge")
+	await aim_use("home_shelf",Vector3(-23.26,1.22,-26.963))
+	check(g.mode=="use","reach refrigerator shelf")
+	await shot("breakfast")
+	await key(KEY_ESCAPE)
+	await aim_use("home_fridge",Vector3(-22.81,1.352,-27.923))
+	check(not g.s.d.doors.get("home_fridge",true),"close fridge")
+	await walk(-24.96,-28.17)
 	await lobby()
 	await walk(-27,-17.8)
 	await face(Vector3(-27,1.94,-23.))

@@ -216,7 +216,7 @@ func house(id):
 		m.material_override=finish(0,"ffffff")
 
 # Positive size is overall width/depth, negative is height. Origin on supporting plane.
-func item(id,x,y,z,size,yaw=0,parent=self):
+func item(id,x,y,z,size,yaw=0,parent=self,counter_depth=0.):
 	if not library.has(id): library[id]=load(ART+"props/"+id+".glb")
 	var root=Node3D.new()
 	var model=library[id].instantiate()
@@ -247,6 +247,11 @@ func item(id,x,y,z,size,yaw=0,parent=self):
 	var levels={"rugrectangle":.012,"table":.82,"tablecloth":.81,"tableround":.75,"desk":.76,
 		"kitchencabinet":.86,"kitchensink":.86,"tablecoffee":.43}
 	if id in levels: factors.y=levels[id]/bounds.size.y
+	if counter_depth>0.:
+		# Meet edge to edge. Match the sink rim to the worktop, not the faucet.
+		factors.x=absf(size)/bounds.size.x
+		factors.z=counter_depth/bounds.size.z
+		if id=="kitchensink": factors.y*=.49/.45
 	if id=="benchcushion":
 		factors.x=1.62/bounds.size.x
 		factors.z=.61/bounds.size.z

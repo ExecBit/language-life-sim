@@ -485,7 +485,7 @@ func station(key,x,z):
 	var rot=0
 	var dims
 	match key:
-		"store": dims=item("chest",x,.04,z,-.69)
+		"store": dims=item("chest",x,.055,z,.843,180)
 		"bed": dims=item("bedsingle",x,.04,z,2.04)
 		"rest","bench":
 			rot=90

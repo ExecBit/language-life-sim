@@ -23,7 +23,7 @@ const BOUNDS=Vector2(39,32)
 const STALL=Vector2(-6,24)
 const PIER=Vector2(19,26)
 const FACES={"finn":"studio","eve":"farm","ida":"school","leni":"bakery","mila":"garden","tom":"work","nika":"shop","pia":"cafe","otto":"office"}
-const HALLS={"store":["home",3,-2],"bed":["home",-2.65,-2.36],"decor":["home",-3.22,.55],
+const HALLS={"store":["home",2.52,-.963],"bed":["home",-2.65,-2.36],"decor":["home",-3.22,.55],
 	"lessons":["school",3,-2.7],"flour":["bakery",-3.78,1.35],"mix":["bakery",-2.9,-2.7],"oven":["bakery",3.41,-2.84],
 	"wood":["work",-4.6,1.8],"saw":["work",-3.2,-2.7],"join":["work",3.5,-2.6],
 	"stem_r":["garden",-4.38,.55],"stem_t":["garden",-4.38,-2.7],"bind":["garden",3.75,-1.7],

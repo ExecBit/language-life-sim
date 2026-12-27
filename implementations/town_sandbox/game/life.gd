@@ -121,10 +121,10 @@ func action(key):
 	elif key.ends_with("_tap"):
 		s.advance(5)
 		g.done("Свежая вода   ·   5 минут")
-	elif key.ends_with("_cook"):
+	elif key.ends_with("_cook") or key.ends_with("_shelf"):
 		var v=g.page("На кухне")
-		ui.line(v,"Яблоки из Вайдена и хлеб из пекарни понадобятся для завтрака. Соседи покупают лишние порции за 5 €.")
-		ui.line(v,"Яблоки   × %d      ·      %s   × %d"%[s.d.get("apples",0),s.word("bread"),s.amount("bread")],18,ui.GREEN)
+		ui.line(v,"Для тоста нужны яблоко из Вайдена и хлеб из пекарни. Соседи купят порцию за 5 €.")
+		ui.line(v,"%s   × %d      ·      %s   × %d"%["Apples" if s.en else "Äpfel",s.d.get("apples",0),s.word("bread"),s.amount("bread")],18,ui.GREEN)
 		if s.d.get("apples",0)>0 and s.amount("bread")>0:
 			ui.button(v,"Приготовить   ·   20 минут",cook)
 	elif key=="harvest":

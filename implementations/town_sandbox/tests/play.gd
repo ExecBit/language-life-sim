@@ -379,8 +379,10 @@ func valley():
 	g.life.action("harvest")
 	g.life.action("harvest")
 	check(g.s.d.apples==3,"harvest once per day")
+	check(g.map.provisions.all(func(prop): return prop[0].visible),"ingredients visible on shelf")
 	g.life.cook()
 	check(g.s.d.apples==2 and g.s.amount("bread")==0 and g.s.d.coins==7,"meal ingredients")
+	check(not g.map.provisions[2][0].visible and not g.map.provisions[3][0].visible,"shelf follows cooking")
 	g.life.action("print")
 	check(g.s.amount("rose")==0 and g.s.d.coins==11,"printing")
 	var state=g.s
@@ -425,5 +427,8 @@ func valley():
 	check(g.map.actors.leni.position.distance_to(origin)>.65,"walk around counter")
 	for path in [g.slot,g.slot+".bak",g.slot+".new"]:
 		if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
+	g.queue_free()
+	await get_tree().process_frame
+	await pause(.2)
 	if not failed: print("PASS valley")
 	get_tree().quit(int(failed))
