@@ -127,10 +127,17 @@ func harbour():
 	flush()
 	for i in 9: piece(INK if i%2 else TRIM,(i-4)*.42,2.63,0,.42,.13,1.97,"box",Vector3(.18,0,0))
 	piece(INK,0,2.45,.97,3.78,.5,.08)
-	sign.transform=basis_local*Transform3D(Basis.IDENTITY,Vector3(0,2.46,1.03))
 	sign.font_size=64
-	sign.pixel_size=.0041
-	item("lantern",-1.48,1.71,.19,-.7,0,display)
+	# Linen runner and nameplate are visible from normal interaction distance.
+	piece(INK,0,1.049,0,2.61,.017,1.18)
+	piece(INK,0,.852,.597,2.61,.414,.028)
+	for i in [-1,1]:
+		piece(GOLD,i*1.217,1.061,0,.038,.009,1.18)
+		piece(GOLD,i*1.217,.852,.614,.038,.418,.01)
+		piece(GOLD,i*1.105,.857,.62,.086,.086,.026,"box",Vector3(0,0,PI/4))
+	piece(GOLD,0,.683,.615,2.39,.026,.008)
+	sign.transform=basis_local*Transform3D(Basis.IDENTITY,Vector3(0,.881,.632))
+	sign.pixel_size=.0022
 	flush(display)
 	loc(0,0,0)
 	solid(22,.6,26,1.6,1.2,1,"fish")

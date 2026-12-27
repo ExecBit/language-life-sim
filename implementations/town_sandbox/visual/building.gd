@@ -102,9 +102,16 @@ func label(text,x,y,z,size=.006):
 func produce(key,x,y,z):
 	match key:
 		"red_lantern","blue_lantern":
-			orb(RED if key=="red_lantern" else "3072ac",0,y+.23,0,.38,.42,.38)
-			post(INK,0,y+.45,0,.27,.06)
-			post(GOLD,0,y+.5,0,.057,.05)
+			var enamel=RED if key=="red_lantern" else "3072ac"
+			post(INK,x,y+.027,z,.365,.055)
+			post(enamel,x,y+.083,z,.31,.065)
+			post("ffcf76",x,y+.239,z,.26,.25)
+			for k in 6:
+				var angle=k*PI/3
+				post(enamel,x+sin(angle)*.132,y+.24,z+cos(angle)*.132,.024,.267)
+			post(enamel,x,y+.378,z,.338,.041)
+			piece(enamel,x,y+.455,z,.375,.129,.375,"spire")
+			post(GOLD,x,y+.521,z,.061,.061)
 		"dough": orb(TRIM,x,y+.1,z,.59,.22,.52)
 		"cut":
 			for i in 2: piece(OAK,x,y+.06+i*.098,z,.72,.08,.28)
@@ -133,9 +140,19 @@ func produce(key,x,y,z):
 					piece(WOOD,x+j*.214,y+.196,z+k*.248,.059,.39,.042)
 					for h in [.09,.32]: piece(GOLD,x+j*.214,y+h,z+k*.272,.017,.017,.009)
 		"tulip","rose":
-			for i in 4:
-				post(GREEN,x+i*.09-.14,y+.19,z,.026,.38)
-				orb(RED if key=="rose" else GOLD,x+i*.09-.14,y+.36+sin(i)*.07,z,.17,.22,.18)
+			# One purchased unit is one flower. Paper cuff and ribbon mark a wrapped stem.
+			post(GREEN,x,y+.235,z,.026,.47)
+			for k in [-1,1]:
+				piece("6a9c46",x+k*.056,y+.315,z,.063,.193,.054,"ball",Vector3(0,0,-k*.68))
+				piece("e2be86",x+k*.039,y+.153,z,.107,.301,.104,"box",Vector3(0,0,-k*.27))
+				piece(RED,x+k*.059,y+.134,z+.061,.123,.064,.043,"ball",Vector3(0,0,k*.4))
+			post(RED,x,y+.122,z,.192,.03)
+			var petal=RED if key=="rose" else GOLD
+			orb(petal,x,y+.447,z,.182,.151,.181)
+			for i in 5:
+				var a=i*TAU/5
+				orb(petal,x+cos(a)*.068,y+.473,z+sin(a)*.068,.107,.116 if key=="rose" else .19,.111)
+			if key=="rose": orb("b53438",x,y+.507,z,.097,.083,.086)
 		"fish":
 			orb("729fb6",x,y+.14,z,.54,.22,.19)
 			orb(INK,x+.17,y+.17,z+.076,.045,.045,.04)

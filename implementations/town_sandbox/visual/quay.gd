@@ -6,7 +6,7 @@ const PEOPLE={"leni":[12,-26],"ida":[-12,-26],"mila":[28,-26],"tom":[29,-4],
 	"nika":[12,-4],"pia":[-27,10],"ben":[19,26],"otto":[-12,11]}
 const PATHS={
 	"ida":[[.74,-3.22],[-1.73,-3.22]],"tom":[[-1.36,-2.98],[1.68,-2.88]],"leni":[[-.86,-2.56],[.84,-2.61]],
-	"mila":[[-1.22,-3.15],[1.15,-3.08]],"pia":[[1.78,-1.98],[-1.92,.8]],"nika":[[1.7,-2.61],[-.71,-2.63]],
+	"mila":[[-1.22,-3.15],[1.15,-3.08]],"pia":[[.71,-2.61],[-1.69,.55]],"nika":[[1.7,-2.61],[-.71,-2.63]],
 	"ben":[[1.87,.14],[-1.36,2.51]],"otto":[[1.17,-.87],[-1.16,-.87]]
 }
 const MOTIONS=Wardrobe.MOTIONS
@@ -39,23 +39,30 @@ func refresh(s):
 	display.visible=s.node("otto") in ["stock","open"]
 	sign.visible=display.visible
 	sign.text=s.d.name.left(16)+"   •   "+("MARKT" if s.d.opened else "Aufbau")
-	if display.get_meta("goods","")!=s.d.theme:
-		display.set_meta("goods",s.d.theme)
+	var showcase=s.d.lamp+s.d.theme if display.visible else ""
+	if display.get_meta("goods","")!=showcase:
+		display.set_meta("goods",showcase)
 		if display.has_node("Exhibit"):
 			var old=display.get_node("Exhibit")
 			display.remove_child(old)
 			old.queue_free()
-		if s.d.opened:
+		if display.visible:
 			var rack=Node3D.new()
 			rack.name="Exhibit"
 			display.add_child(rack)
 			loc(-6,0,24,180)
-			produce(s.d.theme,0,1.04,0)
-			for k in [-1,1]:
-				post(OAK,k*1.17,1.12,0,.4,.16)
-				orb(RED if s.d.lamp=="red_lantern" else "3072ac",k*1.17,1.43,0,.39,.45,.39)
-				post(GOLD,k*1.17,1.66,0,.18,.057)
+			produce(s.d.lamp,-.916,1.058,0)
+			piece(WOOD,0,1.092,0,.82,.072,.67)
+			piece(TRIM,0,1.139,0,.78,.024,.63)
+			if s.d.opened:
+				produce(s.d.theme,0,1.151,0)
+				post("a95642",.91,1.184,0,.233,.258)
+				post("bf704a",.91,1.303,0,.278,.065)
+				for k in [-1,0,1]:
+					post(GREEN,.91+k*.066,1.418,0,.025,.228)
+					orb("fff2cb" if k else GOLD,.91+k*.067,1.53-absf(k)*.05,0,.118,.123,.132)
 			flush(rack)
+			loc(0,0,0)
 	decoration.visible=s.d.decor
 	for id in actors:
 		var working=s.is_open(id)
@@ -259,8 +266,9 @@ func rooms(id,w,d):
 				elif id=="cafe":
 					if i: item("cake" if i>0 else "pie",i*1.34,top,back,.65)
 					piece(INK,i*1.34,2.38,back-.08,1.31,1.04,.12)
-					label(["Kaffee","Kuchen","Tee"][i+1],i*1.34,2.49,back,.0033)
-					label(["1 €","3 €","2 €"][i+1],i*1.34,2.11,back,.0038)
+					var offer=preload("../data/work.gd").CAFE[i+1]
+					label(offer[0],i*1.34,2.49,back,.0033)
+					label(str(offer[1])+" €",i*1.34,2.11,back,.0038)
 				else:
 					for j in 3:
 						var shelf=top+j*.64
@@ -270,8 +278,10 @@ func rooms(id,w,d):
 			solid(0,.52,back,4,1,.97)
 			for k in [-1,1]:
 				if id=="cafe":
-					item("tableround",k*3.16,.04,-.51,1.06)
-					item("chaircushion",k*4.02,.04,-.51,-1,-90*k)
+					var z=.81 if k>0 else -.88
+					item("tableround",k*3.16,.04,z,1.06)
+					item("chaircushion",k*4.02,.04,z,-1,-90*k)
+					solid(k*3.52,.46,z,1.81,.92,1.02)
 				else:
 					item("barrel",k*3.94,.04,-.31,-.85)
 		"office":

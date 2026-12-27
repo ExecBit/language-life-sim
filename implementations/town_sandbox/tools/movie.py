@@ -1,5 +1,5 @@
 """Mux the *actual* viewport samples using engine timestamps, with no speed-up.
-Run after tools/walk route movie. No desktop capture, audio or overlay.
+Run after tools/walk route movie. Only the viewport and Godot master bus.
 """
 from pathlib import Path
 import subprocess
@@ -18,8 +18,10 @@ with tempfile.NamedTemporaryFile(mode="w", dir=directory, suffix=".ffconcat") as
         if i+1<len(times):
             print("duration",(times[i+1]-times[i])/1000,file=stream)
     stream.flush()
+    bus=directory/"bus.wav"
+    audio=["-i",str(bus),"-c:a","aac","-b:a","144k","-af","apad","-shortest"] if bus.exists() else ["-an"]
     subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-f","concat","-safe","1",
-                    "-i",stream.name,"-vf","fps=25,format=yuv420p","-an","-threads","2",
+                    "-i",stream.name,*audio,"-vf","fps=25,format=yuv420p","-threads","2",
                     "-c:v","libx264","-preset","veryfast","-crf","20","-movflags","+faststart",
                     str(directory/"walk.mp4")],check=True)
 print(len(times),"samples,", (times[-1]-times[0])/1000, "seconds")

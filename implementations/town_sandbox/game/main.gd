@@ -370,7 +370,9 @@ func use(key):
 			ui.button(v,"Подсечь",catch_fish)
 		"coffee":
 			ui.line(v,"Pia   /   Die Pause tut gut. Nika kauft Fisch und Brot.")
-			ui.button(v,"Чашка кофе · 1 €   /   30 минут с Пией",coffee)
+			ui.line(v,"Перерыв с Пией · 30 минут. Еду и напитки подают здесь.")
+			for offer in Work.CAFE:
+				ui.button(v,offer[0]+"   ·   "+str(offer[1])+" €",coffee.bind(offer))
 		"stall","shelf":
 			if key=="stall" and s.node("otto")=="stock":
 				ui.line(v,s.opening_line(),24,ui.GOLD)
@@ -501,15 +503,30 @@ func catch_fish():
 		s.advance(15)
 		done("Ben   /   Ein Fisch! +1")
 
-func coffee():
-	if s.d.coins<1:
+func coffee(offer):
+	if s.d.coins<offer[1]:
 		done("Не хватает монет")
+		fx.hit("error")
 		return
-	s.d.coins-=1
+	s.d.coins-=offer[1]
 	s.d.people.pia.friend+=1
 	s.d.people.pia.last="Danke für die Pause!"
 	s.advance(30)
-	done("Pia   /   Danke! Bis bald!")
+	done("Pia   /   "+offer[0]+"   ·   −%d €     Danke! Bis bald!"%offer[1])
+	fx.hit("coin")
+	map.actors.pia.set_emotion("happy")
+	var serving=Node3D.new()
+	p.camera.add_child(serving)
+	serving.position=Vector3(-.14,-.38,-.53)
+	serving.scale=Vector3.ONE*.28
+	map.loc(0,0,0)
+	map.item("plate-dinner",0,0,0,.63,0,serving)
+	map.item(offer[2],0,.036,0,.38,45,serving)
+	var motion=serving.create_tween().set_trans(Tween.TRANS_SINE)
+	motion.tween_property(serving,"position:y",-.206,.32)
+	motion.tween_interval(1.3)
+	motion.tween_property(serving,"position:y",-.49,.35)
+	motion.tween_callback(serving.queue_free)
 
 func sell(k,stall):
 	var earned=s.sale(k,stall)

@@ -1,6 +1,8 @@
 extends RefCounted
+# Name, price on the board, table setting
+const CAFE=[["Kaffee",1,"cup-coffee"],["Kuchen",3,"cake"],["Tee",2,"mug"]]
 const TITLES={
-	"bed":"Отдохнуть","bench":"Скамейка","rest":"Терраса","coffee":"Кофе с Пией",
+	"bed":"Отдохнуть","bench":"Скамейка","rest":"Терраса","coffee":"Café Möwe",
 	"store":"Сундук","decor":"Украсить дом","lessons":"Занятия с Идой",
 	"flour":"Взять муку","mix":"Замесить тесто","oven":"Печь","wood":"Взять доски",
 	"saw":"Распилить доску","join":"Верстак","stem_r":"Срезать розу","stem_t":"Срезать тюльпан",

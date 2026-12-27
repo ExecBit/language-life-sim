@@ -45,8 +45,10 @@ func run(game):
 	elif "route" in args or "drill" in args: await journey()
 	else:
 		last_frame=Time.get_ticks_usec()
-		await layout()
+		if "cafe" not in args: await layout()
 		measure()
+		if "cafe" in args or "survey" in args: await cafe()
+	finish_recording()
 	if not failed:
 		for path in [g.slot,g.slot+".bak",g.slot+".new"]:
 			if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
@@ -68,9 +70,31 @@ var previous=0
 var captured=0
 var peak=-100.0
 var foot_peak=-100.0
+# Only the game's output bus. No desktop, microphone or other applications.
+var tape:AudioEffectRecord
+var bus_slot=0
+func finish_recording():
+	if not tape: return
+	RenderingServer.frame_post_draw.disconnect(record)
+	tape.set_recording_active(false)
+	var recording=tape.get_recording()
+	AudioServer.remove_bus_effect(0,bus_slot)
+	tape=null
+	if recording:
+		var result=recording.save_to_wav(dir.path_join("bus.wav"))
+		print("RECORD ",captured," frames and ",recording.get_length()," seconds, WAV status ",result)
+
 func record():
 	var ms=Time.get_ticks_msec()
-	if ms-previous<65 or ms-started>116000: return
+	if ms-started>207000:
+		finish_recording()
+		return
+	if ms-previous<65: return
+	if captured==0:
+		tape=AudioEffectRecord.new()
+		bus_slot=AudioServer.get_bus_effect_count(0)
+		AudioServer.add_bus_effect(0,tape)
+		tape.set_recording_active(true)
 	previous=ms
 	var image=get_viewport().get_texture().get_image()
 	image.save_jpg(dir.path_join("motion-%09d.jpg"%ms),.86)
@@ -236,7 +260,7 @@ const ENTRANCE={"home":[-27,-24],"ida":[-12,-23.8],"leni":[12,-23.89],"mila":[28
 const CHAIR={"lessons":[-9.51,-27.03],"flour":[9.79,-24.43],"mix":[10.04,-27.38],"oven":[13.98,-27.42],
 	"wood":[27.2,-6.81],"saw":[30.12,-6.84],"join":[30.01,-1.23],
 	"stem_t":[25.37,-28.39],"stem_r":[25.45,-25.34],"bind":[30.03,-27.18],
-	"bench":[10.3,-2.62],"bed":[-28.03,-27.21],"store":[-25.24,-27.12]}
+	"coffee":[-24.93,9.25],"bench":[10.3,-2.62],"bed":[-28.03,-27.21],"store":[-25.24,-27.12]}
 var place="home"
 var inside=false
 var side=""
@@ -524,7 +548,7 @@ func journey():
 	await key(KEY_ESCAPE)
 	await save_reload()
 	var sample=g.s.window_goods()[0]
-	await craft(sample,1)
+	await craft(sample,2)
 	await visit("nika")
 	await interact("bench")
 	await click(str(hour)+"∶")
@@ -543,7 +567,13 @@ func journey():
 	await shot("market")
 	await interact("stall")
 	await shot("sales")
-	await key(KEY_ESCAPE)
+	var wallet=g.s.d.coins
+	var price=7 if g.s.special()==sample else 4
+	await click(g.item_name(sample))
+	check(g.s.d.coins==wallet+price and not g.s.amount(sample),"post-opening sale")
+	await shot("sold")
+	await save_reload()
+	check(g.s.d.coins==wallet+price and g.s.d.opened and not g.s.amount(sample),"sale persists")
 	print("LEDGER ",turns," turns ",tokens," tokens")
 
 func screens():
@@ -591,3 +621,20 @@ func screens():
 	await key(KEY_ESCAPE)
 	await visit("stall")
 	await shot("night-market")
+
+func cafe():
+	await visit("pia")
+	await interact("coffee")
+	await shot("prices")
+	var cash=g.s.d.coins
+	await click("Kuchen")
+	check(g.s.d.coins==cash and g.s.d.people.pia.friend==0,"declined payment")
+	await shot("declined-payment")
+	await interact("coffee")
+	await click("Kaffee")
+	await delay(.54)
+	check(g.s.d.coins==cash-1 and g.s.d.people.pia.friend==1,"coffee payment")
+	await shot("paid-coffee")
+	await delay(1.5)
+	await save_reload()
+	check(g.s.d.coins==cash-1 and g.s.d.people.pia.friend==1,"purchase persists")
