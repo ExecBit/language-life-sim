@@ -7,3 +7,9 @@ const ACTIONS={"ida":"present_to_audience","pia":"drink_from_cup","tom":"pick_up
 
 # Standing eye levels. The same resident keeps their scale across replacement rigs.
 const EYES={"ida":1.565,"leni":1.535,"mila":1.59,"tom":1.675,"ben":1.655,"nika":1.51,"pia":1.55,"otto":1.70,"eve":1.58,"finn":1.66}
+
+const SERIES="res://implementations/town_sandbox/art/residents/"
+static func appearance(id,original):
+	var model=SERIES+id+".vrm"
+	if ResourceLoader.exists(model): return model
+	return PROFILES.get(original,"res://implementations/town_sandbox/local_models/"+original+".vrm")

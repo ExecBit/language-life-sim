@@ -54,6 +54,7 @@ func probe():
 		DirAccess.make_dir_recursive_absolute(out)
 		await compare()
 	await check_counters()
+	check_roads()
 	var size_checked=actors.size()
 	game.queue_free()
 	await get_tree().process_frame
@@ -172,3 +173,33 @@ func sample(id,a):
 		row.append(minf(pos.y-t.get_bone_global_rest(foot).origin.y,point.y-t.get_bone_global_rest(toe).origin.y)*a.scale.y)
 		row.append(pos.z*a.scale.z)
 	samples[id].append(row)
+
+# Probe real colliders rather than testing only a diagram of the roads.
+func check_roads():
+	var space=game.get_world_3d().direct_space_state
+	var query=PhysicsShapeQueryParameters3D.new()
+	query.collision_mask=1
+	query.exclude=[game.ride.car.get_rid(),game.p.get_rid()]
+	query.shape=BoxShape3D.new()
+	query.shape.size=Vector3(2.16,1.52,4.23)
+	var points=0
+	var seen={}
+	var roads=game.map.lanes.duplicate()
+	for k in [-1,1]:
+		var highway=[]
+		for x in range(-1742,-41):
+			highway.append(Vector2(x,game.Valley.road(x)+1.78*k))
+		roads.append(highway)
+	for road in roads:
+		for i in range(1,road.size()):
+			var dir=road[i]-road[i-1]
+			var steps=ceili(dir.length())
+			for n in steps:
+				var at=road[i-1].lerp(road[i],float(n)/steps)
+				query.transform=Transform3D(Basis(Vector3.UP,atan2(dir.x,dir.y)),Vector3(at.x,.86,at.y))
+				for hit in space.intersect_shape(query,4):
+					if hit.collider in seen: continue
+					seen[hit.collider]=true
+					check(false,"road "+str(at)+" blocked by "+str(hit.collider.position))
+				points+=1
+	print("ROAD samples ",points," obstacles ",seen.size())

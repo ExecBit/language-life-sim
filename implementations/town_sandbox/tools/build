@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a personal Linux pack from an explicit subset, in a disposable SSD project."""
 from pathlib import Path
+import fcntl
 import hashlib
 import shutil
 import subprocess
@@ -53,7 +54,7 @@ def build(stage):
         for script in (V/folder).glob("*.gd"):
             copy(script.relative_to(ROOT))
     for path in (V/"art").rglob("*"):
-        if path.suffix in (".glb",".png",".import"):
+        if path.suffix in (".glb",".png",".import") and not path.name.endswith(".vrm.import"):
             copy(path.relative_to(ROOT))
     for shader in (V/"visual").glob("*.gdshader"):
         copy(shader.relative_to(ROOT))
@@ -66,10 +67,10 @@ def build(stage):
         copy(path+".import")
     models=[Path("assets/characters/anna.vrm"),Path("assets/characters/fallback.vrm")]
     if not PUBLIC:
-        for profile in ["b","HairSample_Male","HairSample_Female","Sakurada_Fumiriya","Victoria_Rubin","Sendagaya_Shino","Vita","Sendagaya_Shibu"]:
-            path=REL/"local_models"/(profile+".vrm")
-            if (ROOT/path).exists():
-                models.append(path)
+        residents = sorted((V/"art/residents").glob("*.vrm"))
+        if len(residents)!=10:
+            raise ValueError("Rebuild the original residents with tools/townsfolk.py")
+        models.extend(model.relative_to(ROOT) for model in residents)
     for model in models:
         src=copy(model)
         if (ROOT / (str(model)+".import")).exists():
@@ -99,9 +100,16 @@ def build(stage):
                    b"lesefluss",b"implementations/dormitory/",b"private/astera",b"communication_lab/"):
         if marker in pack:
             raise ValueError("unexpected content: "+marker.decode())
-    DEST.mkdir(exist_ok=True)
-    for artifact in out.iterdir():
-        artifact.replace(DEST/artifact.name)
+    # Godot may reopen the pack to stream an animation later in a play session.
+    # Never publish a new pack at the path a running launcher/test is reading.
+    with (LOCAL / (DEST.name+".lock")).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"{DEST.name} is running. Close it before rebuilding.")
+        DEST.mkdir(exist_ok=True)
+        for artifact in out.iterdir():
+            artifact.replace(DEST/artifact.name)
     print("PASS Linux",len(pack),"bytes",len(models),"profiles")
 
 

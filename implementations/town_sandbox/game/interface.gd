@@ -6,6 +6,7 @@ const MUTED=Color("4b6568")
 const PAPER=Color("fffbef")
 const SUN=Color("ffcf78")
 var cover=false
+var paused=false
 var sunset=TextureRect.new()
 var heading:HBoxContainer
 var paper_style:StyleBoxFlat
@@ -34,7 +35,7 @@ var speech_scroll=ScrollContainer.new()
 func box(tint:String,pad=9):
 	var style=StyleBoxFlat.new()
 	style.bg_color=Color(tint)
-	style.set_corner_radius_all(11)
+	style.set_corner_radius_all(9)
 	style.content_margin_top=pad
 	style.content_margin_bottom=pad
 	style.content_margin_left=pad+6
@@ -160,7 +161,8 @@ func hud_label(l,x,y):
 
 func backdrop():
 	sunset.visible=cover and panel.visible
-	shade.visible=help_panel.visible or (panel.visible and not cover)
+	shade.visible=help_panel.visible or (panel.visible and (paused or not cover))
+	shade.color=Color("081e2b3d" if paused and not help_panel.visible else "081e2b83")
 
 func pair_panels():
 	panel=frame(.18,.09,.82,.91)
@@ -188,7 +190,10 @@ func fit():
 	half=minf(.456,480/w)
 	help_panel.anchor_left=.5-half
 	help_panel.anchor_right=.5+half
-	if cover:
+	if paused:
+		panel.anchor_left=.072
+		panel.anchor_right=.072+minf(.86,385/w)
+	elif cover:
 		panel.anchor_left=.084
 		panel.anchor_right=.084+minf(.75,526/w)
 	else:
@@ -289,13 +294,19 @@ func page(title:String,help=false,wide=false):
 	empty(v)
 	if help: help_panel.show()
 	else:
-		cover=title=="Lindenkai"
+		paused=title in ["Пауза","Другие действия"]
+		cover=title=="Lindenkai" or paused
 		is_wide=wide
 		panel.add_theme_stylebox_override("panel",cover_style if cover else paper_style)
 		main.add_theme_constant_override("separation",9 if cover else 14)
 		panel.show()
 	fit()
 	backdrop()
+	if not help and paused:
+		heading=null
+		var title_label=line(v,title,56 if title=="Пауза" else 38,PAPER)
+		title_label.add_theme_font_override("font",book)
+		return v
 	if not help and cover:
 		var brand=row(v)
 		brand.add_child(preload("seal.gd").new())
@@ -306,7 +317,7 @@ func page(title:String,help=false,wide=false):
 		gap(v,25)
 		return v
 	heading=row(v)
-	var h=line(heading,title,33,LIGHT)
+	var h=line(heading,title,31,LIGHT)
 	h.add_theme_font_override("font",book)
 	h.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	divider(v)
@@ -338,7 +349,7 @@ func _process(_delta):
 		dialog_panel.anchor_top=maxf(.367,.953-wanted/root.size.y)
 	if panel.visible:
 		# Use the actual localized, wrapped text height. Long lists still scroll.
-		var total=main.get_combined_minimum_size().y+(8 if cover else 56)
+		var total=main.get_combined_minimum_size().y+(12 if cover else 56)
 		var share=clampf(total/root.size.y,.19,.91)
 		panel.anchor_top=(1.-share)*.5
 		panel.anchor_bottom=1.-panel.anchor_top

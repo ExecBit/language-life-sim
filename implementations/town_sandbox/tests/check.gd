@@ -131,8 +131,8 @@ func _ready():
 		test(proposal.answer.contains("euros") and proposal.answer.begins_with("Bake"),"English instructions")
 		test(turn(english,"leni","ask_who").answer.contains(" for "),"English recipient")
 		test(turn(english,"leni","yes").answer.contains("deal"),"English assent")
-		english.d.car=[-740.,-16.,1.]
-		english.d.position=[-737.,.83,-23.,0.,0.]
+		english.d.car=[-1690.,-16.,1.]
+		english.d.position=[-1687.,.83,-23.,0.,0.]
 		var savefile="user://valley-%s.save"%OS.get_process_id()
 		test(english.save(savefile) and english.restore(savefile),"English at distance")
 		test(not State.new().restore(savefile),"isolated German save")
@@ -142,12 +142,27 @@ func _ready():
 	previous.d.people.erase("finn")
 	for field in previous.extra_defaults(): previous.d.erase(field)
 	previous.d.coins=37
+	previous.d.car=[-740.,-16.,1.]
+	previous.d.position=[-330.,.83,-29.,0.,0.]
+	previous.d.placed={"farm_mug":[-737.6,.5,-28.,0.]}
 	var legacy_path="user://legacy-port-%s.save"%OS.get_process_id()
 	test(previous.save(legacy_path),"write v2 fixture")
 	var migrated=State.new()
 	test(migrated.restore(legacy_path) and migrated.d.people.has("finn") and migrated.d.coins==37,"read v2 fixture")
 	test(not State.new(null,0,true).restore(legacy_path),"legacy belongs to DE")
+	test(migrated.d.position[0]==-1160 and migrated.d.position[2]==-29,"studio location")
+	test(migrated.d.car[0]==-1690 and is_equal_approx(migrated.d.placed.farm_mug[0],-1687.6),"farm and parking")
+	test(migrated.save(legacy_path) and migrated.restore(legacy_path) and migrated.d.car[0]==-1690,"migrate once")
+	DirAccess.remove_absolute(legacy_path+".bak")
 	DirAccess.remove_absolute(legacy_path)
+	var distance=0.
+	var clearance=INF
+	for x in range(-1690,-54):
+		var z=valley.road(x)
+		clearance=minf(clearance,minf(valley.edge(-x)-z,z-valley.inland(-x)))
+		distance+=Vector2(1.,valley.road(x+1)-z).length()
+	test(clearance>=8.69 and distance>1700.,"land either side of road")
+	print("Road length ",distance," min verge to centre ",clearance)
 	var world=State.new()
 	world.change({},{"wood":1})
 	world.make("saw",0)

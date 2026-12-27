@@ -171,26 +171,46 @@ func menu(start=false):
 		ui.line(v,"Реплики отправляются в ChatGPT.\nВводите только игровые фразы.",16,Color("d4e4e6"))
 	else:
 		var d=s.d
-		ui.line(v,"День %d     ·     %02d∶%02d     ·     %s"%[d.day,int(d.minute/60),int(d.minute)%60,map.Atlas.quarter(p.position)],18,ui.MUTED)
-		ui.accent(ui.button(v,"Вернуться в город    ·    Esc",walk))
+		var address=map.Atlas.at(p.position)
+		var location=map.Atlas.quarter(p.position)
+		if address in map.SPOTS: location+="   /   "+map.SPOTS[address][5]
+		if address in Valley.ESTATES: location+="   /   "+Valley.ESTATES[address][5]
+		ui.line(v,location,24,ui.SUN)
+		ui.line(v,"День %d    ·    %02d∶%02d     /     %s"%[d.day,int(d.minute/60),int(d.minute)%60,"Тестовая копия" if life.debug else "English" if s.en else "Deutsch"],17,Color("d4e4e6"))
+		ui.gap(v,10)
+		ui.accent(ui.button(v,"Продолжить игру     Esc",walk),true)
 		if life.debug:
-			ui.button(v,"Тестовая копия   ·   F8",life.developer)
-			ui.button(v,"Завершить тест",life.leave)
-			ui.button(v,"Выйти без сохранения теста",quit_game)
-			return
-		var save_row=ui.row(v)
-		ui.button(save_row,"Сохранить",func(): done("Игра сохранена" if save() else "Ошибка записи"))
-		if resumable: ui.button(save_row,"Загрузить с диска",load_game.bind(slot))
-		if has and not resumable: ui.line(v,"Не удалось открыть сохранение.",18,ui.GOLD)
-		if backup: ui.quiet(ui.button(v,"Восстановить предыдущую копию",load_game.bind(slot+".bak")))
-		var tools=ui.row(v)
-		ui.button(tools,"Настройки",settings)
-		ui.button(tools,"Подключение ChatGPT",account)
-		ui.quiet(ui.button(v,"Режим разработчика    ·    F8",life.developer))
-		ui.divider(v)
-		var bottom=ui.row(v)
-		ui.quiet(ui.button(bottom,"Новая игра",confirm_new))
-		ui.quiet(ui.button(bottom,"Выйти с сохранением",quit_game))
+			pause_item(v,"Инструменты     F8",life.developer)
+			pause_item(v,"Завершить тест",life.leave)
+			pause_item(v,"Выйти без сохранения теста",quit_game)
+		else:
+			var saves=ui.row(v)
+			pause_item(saves,"Сохранить",func(): done("Игра сохранена" if save() else "Ошибка записи"))
+			if resumable: pause_item(saves,"Загрузить",load_game.bind(slot))
+			if has and not resumable: ui.line(v,"Не удалось открыть сохранение.",18,ui.SUN)
+			pause_item(v,"Настройки",settings)
+			pause_item(v,"Другие действия   ›",other_actions.bind(backup))
+			ui.gap(v,7)
+			ui.quiet(ui.button(v,"Выйти с сохранением",quit_game),true)
+	ui.focus_first(v)
+
+func pause_item(parent,text,action):
+	var b=ui.button(parent,text,action)
+	for key in ["normal","hover","pressed"]:
+		b.add_theme_stylebox_override(key,ui.box("f2efdc1c" if key=="normal" else "fff4d739",11))
+	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		b.add_theme_color_override(key,ui.PAPER if key=="font_color" else ui.SUN)
+	return b
+
+func other_actions(backup):
+	var v=ui.page("Другие действия")
+	ui.gap(v,10)
+	pause_item(v,"Подключение ChatGPT",account)
+	pause_item(v,"Режим разработчика    F8",life.developer)
+	if backup: pause_item(v,"Восстановить предыдущую копию",load_game.bind(slot+".bak"))
+	pause_item(v,"Новая игра",confirm_new)
+	ui.gap(v,7)
+	ui.accent(ui.button(v,"Назад",menu),true)
 	ui.focus_first(v)
 
 func switch_language():
@@ -753,7 +773,7 @@ func town_map(force=false):
 	ui.divider(hours)
 	ui.line(hours,"●   На месте       ○   Вне смены",15,ui.MUTED)
 	ui.line(hours,"Север вверху. Светлые точки отмечают входы, стрелка показывает ваш взгляд.",16)
-	ui.button(hours,"Долина   ·   автобус и машина",life.region)
+	ui.button(hours,"Побережье   ·   автобус и машина",life.region)
 
 func journal(tab=0):
 	var v=page("Путевой дневник")

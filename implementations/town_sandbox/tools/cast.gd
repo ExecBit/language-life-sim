@@ -43,7 +43,7 @@ func run():
 		var a=Avatar.new()
 		a.role=id
 		var profile=Book.PEOPLE[id][7]
-		a.avatar_path=Quay.PROFILES.get(profile,"res://implementations/town_sandbox/local_models/"+profile+".vrm")
+		a.avatar_path=Quay.appearance(id,profile)
 		a.position.x=(lineup.size()-4.5)*1.047
 		a.rotation.y=PI
 		view.add_child(a)
@@ -53,7 +53,7 @@ func run():
 			quit(1)
 			return
 		lineup.append(a)
-		print("MODEL ",id," ",profile," ",a.expression_channels.size()," ",a.blink)
+		print("MODEL ",id," ",a.avatar_path.get_file()," ",a.expression_channels.size()," ",a.blink)
 	await create_timer(.85).timeout
 	await photo("standing")
 	for task in ["stride","talk","work","turn","thanks"]:

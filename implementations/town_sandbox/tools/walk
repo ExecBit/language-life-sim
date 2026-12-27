@@ -17,6 +17,8 @@ if [[ ${SOURCE:-0} == 1 ]]; then
 else
     folder=linux
     if [[ ${CANDIDATE:-0} == 1 ]]; then folder=candidate; fi
+    exec 9>>".local/$folder.lock"
+    flock --shared 9
     stdbuf -oL ".local/$folder/Lindenkai.x86_64" "${args[@]}" -- foot "$@" &
 fi
 child=$!

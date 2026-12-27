@@ -3,7 +3,7 @@ const SPOTS=Atlas.PLACES
 const Wardrobe=preload("wardrobe.gd")
 const PROFILES=Wardrobe.PROFILES
 # Receiving positions in world metres. Paths are in the local frame of each room.
-const PEOPLE={"eve":[-740.,-29.1],"finn":[-330.,-29.1],"leni":[12,-26.44],"ida":[-13.06,-26.68],"mila":[28.48,-26.34],"tom":[29.42,-4.23],
+const PEOPLE={"eve":[-1690.,-29.1],"finn":[-1160.,-29.1],"leni":[12,-26.44],"ida":[-13.06,-26.68],"mila":[28.48,-26.34],"tom":[29.42,-4.23],
 	"nika":[11.79,-4.38],"pia":[-26.63,9.52],"ben":[19,26],"otto":[-12.14,10.36]}
 const PATHS={
 	"eve":[[1.2,.04],[-.57,.82]],"finn":[[-.77,-.32],[.56,1.2]],
@@ -32,7 +32,7 @@ func people():
 		var actor=Avatar.new()
 		actor.motion_cache=clips
 		actor.role=id
-		actor.avatar_path=PROFILES.get(spec[7],"res://implementations/town_sandbox/local_models/"+spec[7]+".vrm")
+		actor.avatar_path=Wardrobe.appearance(id,spec[7])
 		var floor_level=.04 if id=="ben" else (.056 if id in ["ida","otto"] else .039)
 		actor.position=Vector3(at[0],floor_level,at[1])
 		actor.rotation.y=PI if id!="tom" else PI*.5
@@ -138,7 +138,7 @@ func refresh(s):
 
 # Shift boundaries move a resident to the next venue. Within a venue an
 # actor always moves on foot and the interaction body follows its feet.
-const EVENING={"ida":[-10,-19],"tom":[22,-1],"ben":[15,26],"leni":[-24,17.6],"mila":[26,-18],"nika":[11,2],"pia":[-28,16.3],"otto":[-10,17],"finn":[-334,-22.27],"eve":[-737.6,-36.5]}
+const EVENING={"ida":[-10,-19],"tom":[22,-1],"ben":[15,26],"leni":[-24,17.6],"mila":[26,-18],"nika":[11,2],"pia":[-28,16.3],"otto":[-10,17],"finn":[-1164,-22.27],"eve":[-1687.6,-36.5]}
 func leisure(id,stage):
 	var pt=EVENING[id]
 	if stage=="morning" and id!="ben":

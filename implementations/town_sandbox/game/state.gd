@@ -39,7 +39,7 @@ func _init(inventory: CogitoInventory = null, variation:int = 0,english=false):
 		d.people[id]={"node":"start","last":greeting(id),"met":false,"count":0,"order":{},"friend":0}
 
 func extra_defaults():
-	return {"language":"en" if en else "de","placed":{},"doors":{},"lights":{},"car":[],"journal":{},"social":{},"cooked":0,"harvest":0,"exhibits":0,"apples":0}
+	return {"coast":1,"language":"en" if en else "de","placed":{},"doors":{},"lights":{},"car":[],"journal":{},"social":{},"cooked":0,"harvest":0,"exhibits":0,"apples":0}
 
 func clear_question():
 	pending = {}
@@ -421,6 +421,7 @@ func read_slot(path:String) -> Dictionary:
 	for key in ["finn","eve"]:
 		if key not in w.people:
 			w.people[key]={"node":"start","last":greeting(key),"met":false,"count":0,"order":{},"friend":0}
+	var legacy=not w.has("coast")
 	var extras=extra_defaults()
 	if not w.has("language") and en: return {}
 	w.merge(extras)
@@ -449,6 +450,14 @@ func read_slot(path:String) -> Dictionary:
 	if w.position and (not Valley.contains(Vector3(w.position[0],0,w.position[2])) or w.position[1] < -.25 or w.position[1]>5): return {}
 	for key in data.bag:
 		if not Book.GOODS.has(key) or not int(data.bag[key]) in range(1,100): return {}
+	if legacy:
+		Valley.relocate(w.position,2)
+		Valley.relocate(w.car,1)
+		if w.car and w.position and absf(w.car[0]-w.position[0])<2.9 and absf(w.car[1]-w.position[2])<2.9:
+			w.position[2]=Valley.road(w.position[0])+(-2.87 if w.car[1]>=Valley.road(w.car[0]) else 2.87)
+		for key in w.placed:
+			var room=key.get_slice("_",0)
+			if room in ["studio","farm"]: w.placed[key][0]-=830. if room=="studio" else 950.
 	return data
 
 func restore(path:String) -> bool:

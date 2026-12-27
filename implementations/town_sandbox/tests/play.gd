@@ -400,7 +400,7 @@ func valley():
 	g.life.developer()
 	g.life.stock()
 	g.life.hour(16)
-	g.life.jump(Vector3(-330,.83,-16))
+	g.life.jump(Vector3(-1160,.83,-16))
 	g.map.swing("studio_entry",g.s)
 	g.life.leave()
 	await pause(.48)

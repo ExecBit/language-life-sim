@@ -1,5 +1,6 @@
 extends "building.gd"
 const Atlas=preload("../data/atlas.gd")
+var titles={}
 var fleet=[]
 var clock=0.
 
@@ -224,7 +225,8 @@ func linden():
 	loc(0,0,0)
 	for pt in [[-24,-19],[-4.72,-12],[-4.67,2],[-4.67,17],[-32,16],[4.62,9],[4.64,-19],[19,-12],[24,4],[12,25],[29,25],[-16,22]]:
 		lamp(pt[0],pt[1])
-	for pt in [[-31,-12,0],[-13,-11,0],[-32.99,2.55,180],[24,19,180],[-25,29,180]]:
+	# Backrests go on the building side. Leave room to pass on the street.
+	for pt in [[-31,-11.24,180],[-13,-10.93,180],[-33.46,3.07,0],[24,19,0],[-19,29.3,0]]:
 		loc(pt[0],0,pt[1],pt[2])
 		for k in [-1,1]:
 			for j in [-1,1]: post(INK,k*.81,.266,.235*j,.067,.5)
@@ -235,7 +237,9 @@ func linden():
 		for j in 4:
 			piece("b0623a",0,.48,j*.133-.196,2.26,.051,.118)
 			if j<3: piece("ac5734",0,.67+j*.148,-.288,2.23,.113,.065)
-		solid(0,.52,0,2.22,1.04,.61)
+		var key="seat_"+str(pt[0])
+		solid(0,.52,0,2.22,1.04,.61,key)
+		titles[key]="Отдохнуть на скамейке"
 		flush()
 	for q in Atlas.PLACES:
 		if q=="home": continue

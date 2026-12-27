@@ -12,11 +12,14 @@ func setup(game):
 	ui=g.ui
 
 func region():
-	var v=g.page("Долина   ·   Маршрут 7",true)
+	var v=g.page("Побережье   ·   Маршрут 7",true)
+	v.add_theme_constant_override("separation",9)
 	g.open_book="map"
 	ui.line(v,"Вы здесь   ·   "+g.map.Atlas.quarter(g.p.position)+"       /       Машина   ·   "+Valley.place(g.ride.car.position)+"   "+str(roundi(g.p.position.distance_to(g.ride.car.position)))+" м",19,ui.GREEN)
 	var map=preload("region.gd").new()
+	map.custom_minimum_size.y=clampf(ui.root.size.y-420.,163.,233.)
 	map.player=g.p.position
+	map.yaw=g.p.body.rotation.y
 	map.car=g.ride.car.position
 	v.add_child(map)
 	var cols=ui.row(v)
@@ -26,9 +29,10 @@ func region():
 		col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		cols.add_child(col)
 		ui.line(col,Valley.NAMES[i],22,ui.GREEN)
-		ui.line(col,["Западные ворота\nМашина у выезда из города","Часовая башня\nФинн   ·   09–18   ·   ателье","Ветряная мельница\nЕва   ·   06–16   ·   сад"][i],17)
+		ui.line(col,["Западные ворота\nШкола   ·   рынок   ·   порт","Часовая башня\nФинн   ·   09–18   ·   ателье","Ветряная мельница\nЕва   ·   06–16   ·   сад"][i],17)
 		ui.line(col,"Остановка в %d м"%roundi(g.p.position.distance_to(Vector3(Valley.STOPS[i],.8,-10))),17,ui.MUTED)
-	ui.line(v,"Дорога идёт на запад от вашего дома. Остановки у южной обочины, дома напротив. Подойдите к машине или знаку H и нажмите E.",17)
+	ui.line(v,"P   парковка машины      /      H   автобус каждые 30 минут      /      E   сесть",16)
+	ui.line(v,"© OpenStreetMap contributors   ·   openstreetmap.org/copyright   ·   ODbL 1.0",13,ui.MUTED)
 	var row=ui.row(v)
 	ui.button(row,"План Линденкая",g.town_map.bind(true))
 	ui.button(row,"Жители и расписание",contacts)
@@ -116,7 +120,7 @@ func action(key):
 		var error=m.swing(key,s)
 		if error!="": ui.message(error)
 		else: g.fx.hit("fold")
-	elif key.ends_with("_sofa"): g.use("rest")
+	elif key.ends_with("_sofa") or key.begins_with("seat_"): g.use("rest")
 	elif key.ends_with("_chest"): g.done("Здесь чужие вещи. Оставлю их на месте.")
 	elif key.ends_with("_tap"):
 		s.advance(5)

@@ -49,7 +49,7 @@ func fit_stature(target:float):
 	var foot=SemanticResolver.find(target_skeleton,SemanticResolver.LEFT_FOOT)
 	if hips>=0 and foot>=0:
 		var leg=target_skeleton.get_bone_global_rest(hips).origin.y-target_skeleton.get_bone_global_rest(foot).origin.y
-		pace=leg*ratio*(1.05 if short_stride else 1.35)
+		pace=leg*ratio*(1.05 if short_stride else 1.312 if blink==0 else 1.35)
 
 func _ready() -> void:
 	var driver := RIG_SCENE.instantiate()
@@ -67,7 +67,7 @@ func _ready() -> void:
 		push_warning("Selected avatar is unavailable; Town diagnostic selected AvatarSample_C.")
 	var avatar := (load(avatar_path_in_use) as PackedScene).instantiate()
 	target_skeleton = avatar.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	if not avatar.has_node("VRMSpringBoneController"):
+	if not avatar.has_node("VRMSpringBoneController") and not avatar_path_in_use.contains("/art/residents/"):
 		var cache := "res://implementations/town_sandbox/runtime_springs/" + avatar_path_in_use.get_file() + ".scn"
 		if not ResourceLoader.exists(cache) and FileAccess.file_exists(avatar_path_in_use):
 			cache = "res://implementations/town_sandbox/.local/" + FileAccess.get_sha256(avatar_path_in_use) + ".scn"
@@ -92,6 +92,7 @@ func _ready() -> void:
 				expression_channels["morph_%d" % shape_index] = shape_index
 			break
 	match expression_channels.size():
+		6: blink=0
 		39:
 			expression_presets={"angry":"morph_2","joy":"morph_3","sorrow":"morph_1","fun":"morph_0"}
 			blink=10
@@ -100,6 +101,11 @@ func _ready() -> void:
 			blink=12
 	for m in face_meshes:
 		if not m.mesh: continue
+		if avatar_path_in_use.contains("/art/residents/"):
+			var matte=ShaderMaterial.new()
+			matte.shader=preload("canvas.gdshader")
+			m.material_override=matte
+			continue
 		if m.skin and m.mesh.get_blend_shape_count()==0 and avatar_path_in_use==avatar_path:
 			tailor(m)
 		for i in m.mesh.get_surface_count():

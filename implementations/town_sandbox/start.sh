@@ -13,6 +13,10 @@ elif [[ ${1:-} == --source || ! -x ${app[0]} ]]; then
     if [[ ${1:-} == --source ]]; then shift; fi
     app=(tools/engine --path ../.. res://implementations/town_sandbox/town.tscn)
 fi
+if [[ ${app[0]} == .local/* ]]; then
+    exec 9>>"${app[0]%/*}.lock"
+    flock --shared 9
+fi
 owner=
 cleanup() {
     if [[ -n $owner ]]; then
