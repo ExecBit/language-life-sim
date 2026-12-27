@@ -33,13 +33,27 @@ vec3 workwear(vec3 cloth, float tone) {
 	if (outfit == 4 && y > .617 && y < .896 && x < .09 && skin) {
 		cloth = vec3(.91,.82,.65) * (.93 + .07 * tone);
 	}
-	if (outfit >= 1 && outfit <= 5 && x < .21) {
+	// This profile bakes the blue sleeve cuffs and stockings into its
+	// body atlas. Use the same linen and leather on both material slots.
+	bool orchard = outfit == 9;
+	if (orchard) {
+		vec3 boot = vec3(.205,.118,.074);
+		vec3 linen = vec3(.647,.695,.468);
+		if (y < .568 && x < .165) {
+			cloth = (y < .248 ? boot : vec3(.235,.282,.232)) * (.68+.47*tone);
+			if (abs(y-.244)<.009) cloth = vec3(.46,.29,.135);
+		} else if ((!skin || (x<.094 && y<.877) || cloth.b>cloth.r*1.04) && y<.921) {
+			cloth = mix(vec3(.217,.304,.181),linen,smoothstep(.03,.78,tone));
+			if (x>.085 && y<.734) cloth *= .76;
+		}
+	}
+	if (((outfit >= 1 && outfit <= 5) || orchard) && x < .21) {
 		bool baker = outfit == 1;
 		bool joiner = outfit == 3;
 		bool cafe = outfit == 5;
 		float waist = joiner ? .669 : .697;
 		float hem = baker ? .481 : (joiner ? .555 : .557);
-		float edge = .073 + max(waist-y,.0) * (baker || outfit==2 ? .285 : .114);
+		float edge = .073 + max(waist-y,.0) * (baker || outfit==2 || orchard ? .285 : .114);
 		float top = joiner ? .808 : .839;
 		bool band_front = abs(y-waist)<.014 && x < .125;
 		bool panel = y>hem && y<waist && x<edge;

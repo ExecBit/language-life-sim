@@ -256,7 +256,7 @@ func tailor(m:MeshInstance3D):
 	var eligible=false
 	for i in source.get_surface_count():
 		var mat=m.get_active_material(i)
-		if mat and ("_CLOTH" in mat.resource_name or ("_Body" in mat.resource_name and role=="nika")):
+		if mat and ("_CLOTH" in mat.resource_name or ("_Body" in mat.resource_name and role in ["nika","eve"])):
 			eligible=true
 	if not eligible: return
 	var eye=target_skeleton.find_bone("J_Adj_L_FaceEye")
@@ -295,15 +295,14 @@ func dress(m:MeshInstance3D,index:int,source:StandardMaterial3D):
 	surface.set_shader_parameter("cutoff",source.alpha_scissor_threshold if source.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED else 0.)
 	surface.set_shader_parameter("hair","_HAIR" in key)
 	surface.set_shader_parameter("skin","_SKIN" in key)
-	if m.has_meta("tailored") and ("_CLOTH" in key or (role=="nika" and "_Body" in key)):
-		surface.set_shader_parameter("outfit",{"finn":1,"eve":2}.get(role,["","leni","mila","tom","nika","pia","ben","otto","ida"].find(role)))
+	if m.has_meta("tailored") and ("_CLOTH" in key or (role in ["nika","eve"] and "_Body" in key)):
+		surface.set_shader_parameter("outfit",{"finn":1,"eve":9}.get(role,["","leni","mila","tom","nika","pia","ben","otto","ida"].find(role)))
 		surface.set_shader_parameter("apron",Color(APRONS.get(role,"ffdb8d")))
 	if "_CLOTH" in key:
 		# Some older VRMs combine an entire outfit into the shoe material.
 		var one_piece=key.begins_with("N00_")
 		var primary="_Tops_" in key or one_piece
 		var pigment=THREAD.get(role,"547886") if primary else "423939"
-		if role=="eve": pigment="877b3e" if primary else "744937"
 		surface.set_shader_parameter("dye",Color(pigment))
-		surface.set_shader_parameter("recolor",(.94 if role=="eve" else (.64 if one_piece else .79) if primary else .3))
+		surface.set_shader_parameter("recolor",(.64 if one_piece else .79) if primary else .3)
 	m.set_surface_override_material(index,surface)

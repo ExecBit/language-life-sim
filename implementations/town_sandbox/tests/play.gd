@@ -1,5 +1,5 @@
 extends Node3D
-## End-to-end test fixture. No debug entry points in the shipped scene.
+## Direct fixtures for regression checks. Input-only coverage lives in foot.gd.
 var g=preload("../town.tscn").instantiate()
 var args=OS.get_cmdline_user_args()
 var dir="res://implementations/town_sandbox/.local/review/legacy-fixtures/"
@@ -47,6 +47,9 @@ func point(id,delta=Vector3(0,0,2.1)):
 	check(g.aim()==id,"aim "+id+" got "+str(g.aim())+" "+str(g.p.camera.global_position))
 
 func run():
+	if "valley" in args:
+		await valley()
+		return
 	if "lifecycle" in args:
 		await lifecycle()
 		return
@@ -360,4 +363,67 @@ func lifecycle():
 	await get_tree().process_frame
 	await pause(.2)
 	if not failed: print("PASS lifecycle")
+	get_tree().quit(int(failed))
+func valley():
+	g.slot="user://valley-fixture-"+str(OS.get_process_id())+".save"
+	g.new_game(0)
+	await pause(.38)
+	# Exercise both angles with real collision queries for every jamb.
+	for key_name in g.map.doors:
+		check(g.map.swing(key_name,g.s)=="",key_name+" swing")
+	await pause(.48)
+	for key_name in g.map.doors:
+		check(g.map.swing(key_name,g.s)=="",key_name+" reverse")
+	await pause(.48)
+	g.s.change({},{"bread":1,"rose":1})
+	g.life.action("harvest")
+	g.life.action("harvest")
+	check(g.s.d.apples==3,"harvest once per day")
+	g.life.cook()
+	check(g.s.d.apples==2 and g.s.amount("bread")==0 and g.s.d.coins==7,"meal ingredients")
+	g.life.action("print")
+	check(g.s.amount("rose")==0 and g.s.d.coins==11,"printing")
+	var state=g.s
+	state.d.people.ida.friend=2
+	state.social_talk("ida","invite",[])
+	g.life.spend("ida")
+	check(state.d.social.ida.letter==2 and not g.map.flag.visible,"no mail before morning")
+	g.walk()
+	g.wait_until(7)
+	check(g.map.flag.visible,"flag after morning")
+	g.life.action("mail")
+	check(state.d.social.ida.read and not g.map.flag.visible,"mark read")
+	g.walk()
+	check(g.save(),"save regional inventory")
+	g.life.developer()
+	g.life.stock()
+	g.life.hour(16)
+	g.life.jump(Vector3(-330,.83,-16))
+	g.map.swing("studio_entry",g.s)
+	g.life.leave()
+	await pause(.48)
+	check(not g.life.debug and g.s==state and not g.s.inventory() and g.s.d.coins==11,"tools isolated")
+	check(is_equal_approx(g.map.targets.studio_entry.rotation.y,0.),"no stale door tween")
+	g.load_game(g.slot)
+	check(g.s.d.apples==2 and g.s.d.social.ida.read and g.s.d.people.ida.friend==3,"restore mail, meal and friendship")
+	g.s.d.minute=959
+	g.sync()
+	var start=g.map.actors.eve.position
+	g.s.advance(1)
+	g.sync()
+	check(start.distance_to(g.map.actors.eve.position)>4. and not g.s.is_open("eve"),"Eve leaves for the orchard")
+	g.s.d.minute=1019
+	g.sync()
+	var origin=g.map.actors.leni.position
+	var eye=origin+Vector3.BACK*3.1+Vector3.UP*.78
+	g.p.position=eye
+	g.map.focus(eye)
+	g.s.advance(1)
+	g.sync()
+	check(g.map.actors.leni.position.distance_to(origin)<.02,"visible shift departure starts in bakery")
+	for tick in 230: g.map.focus(eye,1./60)
+	check(g.map.actors.leni.position.distance_to(origin)>.65,"walk around counter")
+	for path in [g.slot,g.slot+".bak",g.slot+".new"]:
+		if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
+	if not failed: print("PASS valley")
 	get_tree().quit(int(failed))
