@@ -1,0 +1,36 @@
+#!/bin/bash
+# Control only the game window this process launched. No persistent compositor rules.
+set -eu
+cd -- "$(dirname -- "$0")/.."
+umask 077
+export TMPDIR="$PWD/.local/tmp"
+export XDG_DATA_HOME="$PWD/.local/data" XDG_CONFIG_HOME="$PWD/.local/config" XDG_CACHE_HOME="$PWD/.local/cache"
+export LINDENKAI_CAPTURE="$PWD/.local/review/${TAKE:-walk}"
+mkdir -p "$TMPDIR" "$LINDENKAI_CAPTURE"
+width=${WIDTH:-1280}
+export LINDENKAI_WIDTH="$width"
+height=$((width*9/16))
+args=(--rendering-method gl_compatibility --display-driver x11 --max-fps "${LINDENKAI_FPS:-120}" --resolution "${width}x${height}")
+if [[ $width == 1920 ]]; then args+=(--fullscreen); fi
+if [[ ${SOURCE:-0} == 1 ]]; then
+    tools/engine "${args[@]}" --path ../.. res://implementations/town_sandbox/town.tscn -- foot "$@" &
+else
+    folder=linux
+    if [[ ${CANDIDATE:-0} == 1 ]]; then folder=candidate; fi
+    exec 9>>".local/$folder.lock"
+    flock --shared 9
+    stdbuf -oL ".local/$folder/Lindenkai.x86_64" "${args[@]}" -- foot "$@" &
+fi
+child=$!
+trap 'kill -TERM "$child" 2>/dev/null || true' INT TERM
+if [[ $width == 1280 && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    for attempt in {1..40}; do
+        if ! kill -0 "$child" 2>/dev/null; then break; fi
+        if hyprctl clients -j | python3 -c 'import json,sys;sys.exit(not any(c["pid"]==int(sys.argv[1]) and c["mapped"] for c in json.load(sys.stdin)))' "$child"; then
+            hyprctl dispatch "hl.dsp.window.float({window='pid:$child',action='set'})" || break
+            break
+        fi
+        sleep .25
+    done
+fi
+wait "$child"

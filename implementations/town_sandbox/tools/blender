@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+cd -- "$(dirname -- "$0")/.."
+export BLENDER_USER_RESOURCES="$PWD/.local/blender-user"
+exec "${TOWN_BLENDER:-$PWD/.local/tools/blender-4.5.18-linux-x64/blender}" --factory-startup "$@"

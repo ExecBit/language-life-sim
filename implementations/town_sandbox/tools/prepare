@@ -1,0 +1,30 @@
+#!/bin/bash
+# Linux x86_64, no system installation. Reuse verified downloads.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+umask 077
+mkdir -p .local/tools
+python3 -m venv --without-pip .local/venv
+uv pip sync --only-binary :all: --python .local/venv/bin/python bridge/requirements.txt
+base=https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable
+fetch_verified() {
+    local file=${1##*/}
+    if [[ ! -f $file ]] || ! echo "$2  $file" | sha256sum --check --status; then
+        curl --fail --location --retry 2 -C - -o "$file" "$1"
+    fi
+    echo "$2  $file" | sha256sum --check
+}
+(
+    cd .local/tools
+    fetch_verified "$base/Godot_v4.7.1-stable_linux.x86_64.zip" c7ff14fd28472c8d4f193043de30278dcf7e5241a1dcf7566b02e27addaa33ba
+    unzip -oq Godot_v4.7.1-stable_linux.x86_64.zip
+    fetch_verified "$base/Godot_v4.7.1-stable_export_templates.tpz" 86409db6200b6f8fd3230989c2d2002851f3dd18acf11d7bdbafddf5a0dd0f72
+    target=../data/godot/export_templates/4.7.1.stable
+    mkdir -p "$target"
+    unzip -joq Godot_v4.7.1-stable_export_templates.tpz templates/linux_debug.x86_64 templates/linux_release.x86_64 templates/version.txt -d "$target"
+    chmod +x "$target"/linux_*.x86_64
+    fetch_verified https://download.blender.org/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz 1109ac2261edee8d1074283ddefc6f150a7590e1d6c73ac00144ce64cc81ffad
+    if [[ ! -x blender-4.5.18-linux-x64/blender ]]; then tar -xf blender-4.5.18-linux-x64.tar.xz; fi
+)
+tools/engine --version
+tools/blender --background --python-exit-code 1 --python tools/object.py
