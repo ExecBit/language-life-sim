@@ -10,7 +10,7 @@ mkdir -p "$TMPDIR" "$LINDENKAI_CAPTURE"
 width=${WIDTH:-1280}
 export LINDENKAI_WIDTH="$width"
 height=$((width*9/16))
-args=(--rendering-method gl_compatibility --display-driver x11 --max-fps 45 --resolution "${width}x${height}")
+args=(--rendering-method gl_compatibility --display-driver x11 --max-fps "${LINDENKAI_FPS:-120}" --resolution "${width}x${height}")
 if [[ $width == 1920 ]]; then args+=(--fullscreen); fi
 if [[ ${SOURCE:-0} == 1 ]]; then
     tools/engine "${args[@]}" --path ../.. res://implementations/town_sandbox/town.tscn -- foot "$@" &

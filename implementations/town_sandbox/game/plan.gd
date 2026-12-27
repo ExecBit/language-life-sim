@@ -6,6 +6,7 @@ const INK=Color("193f47")
 const WATER=Color("72b8bd")
 const PAPER=Color("ecdfbf")
 const ROAD=Color("fff6db")
+var en=false
 var player:Vector3
 var yaw:float
 var unit:float
@@ -73,14 +74,15 @@ func _draw():
 		patch(v[0],v[1]-d*.5,w,.56,Color(v[6]).lightened(.35))
 		draw_circle(dest,5,INK,true,-1,true)
 		draw_circle(dest,3.7,ROAD,true,-1,true)
-		caption(NAMES[id],point(v[0],v[1]-.3),ROAD,clampi(int(unit*2.35),13,17))
+		caption(preload("../data/english.gd").PLACES[id] if en else NAMES[id],point(v[0],v[1]-.3),ROAD,clampi(int(unit*2.35),13,17))
 	var stall=Atlas.STALL
 	var pier=Atlas.PIER
 	patch(stall.x,stall.y,3.8,1.8,Color("b45b34"))
 	patch(pier.x,pier.y,4,1.6,Color("ad7e58"))
-	caption("Markt",point(-11,27),INK,16)
-	caption("Steg",point(19,29),INK,16)
+	caption("Market" if en else "Markt",point(-11,27),INK,16)
+	caption("Pier" if en else "Steg",point(19,29),INK,16)
 	caption("N ↑",point(-35,26),INK,17)
+	if player.x< -39: return
 	var you=point(player.x,player.z)
 	var front=Vector2.UP.rotated(-yaw)
 	draw_circle(you,13,INK,true,-1,true)

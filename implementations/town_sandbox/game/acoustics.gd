@@ -54,7 +54,7 @@ func synthesize(kind):
 	return wave
 
 func room(pos,inside,dt):
-	var shore=1.-clampf(minf(absf(pos.x)-4.,32.-pos.z)/14.,0.,1.)
+	var shore=0. if pos.x< -39 else 1.-clampf(minf(absf(pos.x)-4.,32.-pos.z)/14.,0.,1.)
 	wash.volume_db=move_toward(wash.volume_db,-51. if inside else -43.+shore*24,dt*22.)
 	breeze.volume_db=move_toward(breeze.volume_db,-38. if inside else -25.,dt*22.)
 

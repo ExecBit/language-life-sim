@@ -97,6 +97,9 @@ func _ready():
 func open(s,id):
 	close()
 	state=s
+	composer.vocabulary=preload("../data/english.gd") if s.en else preload("../data/words.gd")
+	composer.phrase.placeholder_text="Напишите реплику по-английски…" if s.en else "Напишите реплику по-немецки…"
+	composer.prefix.placeholder_text="Начните вводить слово или перевод…"
 	npc=id
 	show()
 	heading.text=Book.PEOPLE[id][0]+"    ·    "+Book.PEOPLE[id][1]
@@ -194,7 +197,7 @@ func receive(id,result):
 	more.disabled=false
 	cancel.hide()
 	composer.start_typing(composer.phrase)
-	if result.has("error") or t.revision!=state.revision or not state.is_open(npc):
+	if result.has("error") or t.revision!=state.revision:
 		status.get_parent().show()
 		status.show()
 		status.text="Не применено · "+str(result.get("error","Состояние изменилось"))

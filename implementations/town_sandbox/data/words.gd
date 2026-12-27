@@ -16,6 +16,7 @@ const PATTERNS=[
 	"Bitte noch einmal   ·   переспросить"
 ]
 const WORDS={
+	"treffen":"встретиться","mögen":"любить","Lieblings":"любимый","nach":"после","Feierabend":"конец рабочего дня","Finn":"Финн","Eve":"Ева","Bus":"автобус","Uhrturm":"часовая башня","Äpfel":"яблоки","Atelier":"мастерская художника","zusammen":"вместе",
 	"Start":"открытие, начало","uns":"нам, нас","Zeig":"покажи","heiß":"горячо","Verkauf":"продажа","Tagesangebot":"предложение дня","Kanal":"канал","Grad":"градус","Ware":"товар","Gärtnerei":"садовый питомник","Tischlerei":"столярная","Backstube":"пекарня","Sprachschule":"языковая школа","Hafenamt":"портовая служба","Kaufmann":"торговец","kühl":"прохладно",
 	"wem":"кому","es":"это, оно","von":"от, из","mieten":"арендовать","ablehnen":"отклонить","würde":"бы (вежливо)","denn":"же","könnte":"мог бы","gibt":"даёт, в gibt es — имеется","dort":"там","aus":"из","einer":"одной",
 	"Ida":"Ида","Ben":"Бен","Pia":"Пия","Nika":"Ника","Leni":"Лени","Tom":"Том","Mila":"Мила","Otto":"Отто",

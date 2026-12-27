@@ -1,6 +1,6 @@
 # Adapted from Communication Lab 9974b969, word_composer.gd.
 extends VBoxContainer
-const Vocabulary = preload("res://implementations/town_sandbox/data/words.gd")
+var vocabulary = preload("res://implementations/town_sandbox/data/words.gd")
 signal submitted(text: String)
 signal cancelled
 signal help_requested
@@ -105,7 +105,7 @@ func add_button(row: Control, text: String, action: Callable) -> Button:
 
 func update_matches(value: String) -> void:
 	matches.clear()
-	for word in Vocabulary.suggestions(value): matches.add_item(word)
+	for word in vocabulary.suggestions(value): matches.add_item(word)
 	if matches.item_count > 0: matches.select(0)
 	hint.text="Tab   выбрать     ·     Пробел   добавить     ·     ↑   к реплике" if matches.item_count else "Совпадений нет. Измените начало слова или проверьте словарь F1."
 

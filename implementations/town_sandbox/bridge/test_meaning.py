@@ -9,7 +9,8 @@ class Contract(unittest.TestCase):
         data = dict(id="1:ida:7", npc="ida", text="Wie bitte?", last="Hallo", question="",
                     recent=[["player", "Hallo"], ["npc", "Hallo"]], referents=["ida"])
         self.assertNotIn("id", check_context(data))
-        for bad in (dict(choice="yes"), dict(reward=12), dict(text="x"*281),
+        self.assertEqual(check_context(dict(data, npc="eve", language="en"))["language"], "en")
+        for bad in (dict(language="other"),dict(choice="yes"), dict(reward=12), dict(text="x"*281),
                     dict(recent=[["system","x"]]), dict(npc="invalid"), dict(referents=["coins"])):
             with self.assertRaises(Problem):
                 check_context(dict(data, **bad))

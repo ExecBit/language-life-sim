@@ -9,7 +9,9 @@ const PEOPLE := {
 	"ben":["Ben","Рыбак","Steg",6,15,"Moin! Der Fisch beißt heute gut.","Otto ist am Hafen. Er hat einen Stand frei.","C","286b8d"],
 	"pia":["Pia","Хозяйка кафе","Café",9,21,"Willkommen! Ich bin Pia. Zeit für Kaffee!","Nika hat Laternen. Ihr Laden ist am Kanal.","Sendagaya_Shino","37867b"],
 	"otto":["Otto","Смотритель порта","Hafen",8,21,"Guten Tag. Ich bin Otto. Was möchtest du?","Hilf zwei Betrieben. Der Stand kostet zwölf Euro.","Sakurada_Fumiriya","425479"],
-	"nika":["Nika","Лавочница","Laden",8,21,"Hallo! Ich bin Nika. Was brauchst du?","Bei mir bekommst du eine Laterne für deinen Stand.","b","a14b39"]
+	"nika":["Nika","Лавочница","Laden",8,21,"Hallo! Ich bin Nika. Was brauchst du?","Bei mir bekommst du eine Laterne für deinen Stand.","b","a14b39"],
+	"finn":["Finn","Художник","Westbrück",9,18,"Hallo! Ich bin Finn. Willkommen im Atelier!","Der Bus hält am Uhrturm.","Sendagaya_Shibu","376a75"],
+	"eve":["Eve","Фермер","Weiden",6,16,"Hallo, ich bin Eve. Das ist mein Apfelhof.","Hinter dem Haus sind die Apfelbäume.","Vita","658851"],
 }
 const GOODS := {
 	"bread":["Brot","Brote","хлеб"],"roll":["Brötchen","Brötchen","булочка"],
@@ -29,7 +31,7 @@ const TRADES := {
 }
 const NUMBERS := ["null","ein","zwei","drei","vier","fünf"]
 const LABEL := {
-	"greet":"Поздороваться","name":"Представиться","ask_work":"Спросить о работе",
+	"personal":"Узнать об интересах","invite":"Предложить встречу","greet":"Поздороваться","name":"Представиться","ask_work":"Спросить о работе",
 	"offer":"Предложить помощь","ask_who":"Уточнить адресата","ask_what":"Уточнить, что нужно",
 	"ask_count":"Уточнить количество","ask_time":"Спросить о времени","ask_place":"Попросить совет",
 	"repeat":"Попросить повторить","yes":"Согласиться","no":"Отказаться","decline":"Отказаться от заказа",
@@ -51,7 +53,7 @@ const STAND := [
 	["confirm","yes","permit"],["confirm","no","date"],["permit","install","stock"],["stock","display","open"]
 ]
 const LAMP := [["start","request","issued"],["issued","request","issued"],["*","have","="]]
-const COMMON := ["greet","name","ask_place","repeat","thanks","bye"]
+const COMMON := ["greet","name","ask_place","repeat","thanks","bye","personal","invite"]
 
 static func edges(id:String) -> Array:
 	var rows := [["*","reject_goods","="]]

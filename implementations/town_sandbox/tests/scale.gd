@@ -1,6 +1,6 @@
 extends Node
 ## A metrology fixture. The input-only route in foot.gd is a separate test.
-const EXPECTED={"ida":1.565,"leni":1.535,"mila":1.59,"tom":1.675,"ben":1.655,"nika":1.51,"pia":1.55,"otto":1.70}
+const EXPECTED={"ida":1.565,"leni":1.535,"mila":1.59,"tom":1.675,"ben":1.655,"nika":1.51,"pia":1.55,"otto":1.70,"eve":1.58,"finn":1.66}
 const STATIONS={"mix":.94,"saw":.94,"lessons":.88,"wood":.94,"coffee":.94,"bench":.97}
 var failed=false
 var game

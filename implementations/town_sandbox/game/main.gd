@@ -3,7 +3,15 @@ const Book=preload("../data/town.gd")
 const Work=preload("../data/work.gd")
 const State=preload("state.gd")
 const SLOT="user://lindenkai_port_v2.save"
+const Valley=preload("../data/valley.gd")
+const English=preload("../data/english.gd")
+const EN_SLOT="user://lindenkai_port_en_v2.save"
+var life=preload("life.gd").new()
+var ride=preload("ride.gd").new()
 var slot=SLOT
+var probe_slot=false
+var fps_label=Label.new()
+var monitor_at=0
 var map=preload("../visual/quay.gd").new()
 var ui=preload("interface.gd").new()
 var p
@@ -25,7 +33,11 @@ var fx=preload("acoustics.gd").new()
 const PREFS="user://lindenkai_port.cfg"
 
 func _ready():
-	prefs.load(PREFS)
+	var args=OS.get_cmdline_user_args()
+	probe_slot="foot" in args or "verify-local" in args or get_tree().current_scene!=self
+	if not probe_slot:
+		prefs.load(PREFS)
+		if prefs.get_value("game","en",false): slot=EN_SLOT
 	get_window().title="Lindenkai  •  Своя лавка"
 	get_tree().auto_accept_quit=false
 	add_child(fx)
@@ -42,9 +54,15 @@ func _ready():
 	ray.collision_mask=3
 	ray.add_exception(p)
 	p.collision_layer=16
-	s=State.new(p.inventory_data)
+	s=State.new(p.inventory_data,0,slot==EN_SLOT)
 	add_child(portrait)
 	add_child(ui)
+	ui.hud_label(fps_label,.5,.057)
+	fps_label.hide()
+	add_child(ride)
+	ride.setup(self)
+	add_child(life)
+	life.setup(self)
 	ui.talk.changed.connect(reaction)
 	ui.talk.reference.connect(reference)
 	ui.talk.leave.connect(walk)
@@ -86,6 +104,7 @@ func sync():
 	ui.tip.show()
 
 func freeze(next):
+	if map.held!="": map.release(s,false)
 	if next!="walk" and active: fx.hit("page")
 	ui.toast.hide()
 	ui.until=0
@@ -142,6 +161,7 @@ func menu(start=false):
 		var fresh=ui.button(actions,"Новая игра",confirm_new if has else new_game)
 		if resumable or backup: ui.quiet(fresh,true)
 		else: ui.accent(fresh,true)
+		ui.quiet(ui.button(actions,"Язык   ·   "+("English" if s.en else "Deutsch")+"   ⇄",switch_language),true)
 		ui.quiet(ui.button(actions,"Настройки",settings),true)
 		ui.quiet(ui.button(actions,"Выйти",quit_game),true)
 		ui.gap(v,15)
@@ -153,6 +173,11 @@ func menu(start=false):
 		var d=s.d
 		ui.line(v,"День %d     ·     %02d∶%02d     ·     %s"%[d.day,int(d.minute/60),int(d.minute)%60,map.Atlas.quarter(p.position)],18,ui.MUTED)
 		ui.accent(ui.button(v,"Вернуться в город    ·    Esc",walk))
+		if life.debug:
+			ui.button(v,"Тестовая копия   ·   F8",life.developer)
+			ui.button(v,"Завершить тест",life.leave)
+			ui.button(v,"Выйти без сохранения теста",quit_game)
+			return
 		var save_row=ui.row(v)
 		ui.button(save_row,"Сохранить",func(): done("Игра сохранена" if save() else "Ошибка записи"))
 		if resumable: ui.button(save_row,"Загрузить с диска",load_game.bind(slot))
@@ -161,13 +186,34 @@ func menu(start=false):
 		var tools=ui.row(v)
 		ui.button(tools,"Настройки",settings)
 		ui.button(tools,"Подключение ChatGPT",account)
+		ui.quiet(ui.button(v,"Режим разработчика    ·    F8",life.developer))
 		ui.divider(v)
 		var bottom=ui.row(v)
 		ui.quiet(ui.button(bottom,"Новая игра",confirm_new))
 		ui.quiet(ui.button(bottom,"Выйти с сохранением",quit_game))
 	ui.focus_first(v)
 
+func switch_language():
+	var en=not s.en
+	s=State.new(p.inventory_data,0,en)
+	if not probe_slot:
+		slot=EN_SLOT if en else SLOT
+		prefs.set_value("game","en",en)
+		prefs.save(PREFS)
+	map.refresh(s)
+	menu(true)
+
+func graphics(key,value):
+	prefs.set_value("game",key,value)
+	if not probe_slot: prefs.save(PREFS)
+	apply_settings()
+	settings.call_deferred()
+
 func apply_settings():
+	var quality=int(prefs.get_value("game","quality",1))
+	map.quality(quality)
+	get_viewport().scaling_3d_scale=[.66,.84,1.][quality]
+	Engine.max_fps=int(prefs.get_value("game","fps",120 if probe_slot else 90))
 	var scale_ui=float(prefs.get_value("game","text",100))
 	get_window().content_scale_size=Vector2i(1060,roundi(81000/scale_ui))
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,float(prefs.get_value("game","volume",75))*.01)))
@@ -194,7 +240,15 @@ func settings():
 			prefs.set_value("game",spec[0],value)
 			apply_settings()
 			if spec[0]=="volume": ui.sound()
-			if slot==SLOT: prefs.save(PREFS))
+			if not probe_slot: prefs.save(PREFS))
+	var q=int(prefs.get_value("game","quality",1))
+	var values=[45,60,90,120,0]
+	var limit=int(prefs.get_value("game","fps",120 if probe_slot else 90))
+	var row2=ui.row(v)
+	ui.button(row2,"Графика   ·   "+["Лёгкая","Баланс","Высокая"][q],graphics.bind("quality",(q+1)%3))
+	ui.button(row2,("До %d FPS"%limit if limit else "Без лимита"),graphics.bind("fps",values[(values.find(limit)+1)%values.size()]))
+	var show_fps=prefs.get_value("game","meter",false)
+	ui.button(v,"Скрыть FPS" if show_fps else "Показывать FPS",graphics.bind("meter",not show_fps))
 	ui.button(v,"Оконный режим" if get_window().mode==Window.MODE_FULLSCREEN else "На весь экран",func():
 		get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 		settings.call_deferred())
@@ -212,7 +266,7 @@ func goal():
 	for id in Book.TRADES:
 		if s.node(id) in ["active","release"]: return "Выполните первый заказ. Условия записаны в разделе «Дела»."
 		if s.node(id) in ["brief","terms"]: return "Уточните условия у мастера и договоритесь о заказе."
-	return "Выполните заказы двух мастеров и поговорите с Отто в порту. Начать можно с бесплатного урока за столом Kurs в школе."
+	return "Выполните заказы двух мастеров и поговорите с Отто в порту. Начать можно с бесплатного урока за столом %s в школе."%("Class" if s.en else "Kurs")
 
 func confirm_new():
 	var v=ui.page("Начать заново?")
@@ -222,11 +276,12 @@ func confirm_new():
 
 func new_game(variation=-1):
 	s.change(s.inventory(),{})
-	s=State.new(p.inventory_data,randi_range(0,11) if variation<0 else variation)
+	s=State.new(p.inventory_data,randi_range(0,11) if variation<0 else variation,s.en)
+	ride.restore()
 	active=true
 	arrive()
 	walk()
-	ui.message("Ваш дом — Lindenhof 4. Школа справа по улице.\nWASD   идти       E   действие       M   карта       Tab   сумка",7.)
+	ui.message("Школа справа, выезд и машина слева.\nWASD   идти       E   действие       M   карта       Tab   сумка",7.)
 
 func load_game(path):
 	var reload_at=Time.get_ticks_usec()
@@ -234,6 +289,7 @@ func load_game(path):
 		ui.line(ui.main,"Не удалось прочитать файл. Выберите другую копию.")
 		return
 	active=true
+	ride.restore()
 	arrive()
 	var pos=s.d.position
 	if pos.size()==5:
@@ -245,7 +301,7 @@ func load_game(path):
 	if slot!=SLOT: print("RESUME ms ",(Time.get_ticks_usec()-reload_at)/1000.)
 
 func save():
-	if not active: return true
+	if not active or life.debug: return true
 	var begin=Time.get_ticks_usec()
 	s.d.position=[p.position.x,p.position.y,p.position.z,p.body.rotation.y,p.head.rotation.x]
 	var ok=s.save(slot)
@@ -256,6 +312,9 @@ func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready(): quit_game()
 
 func quit_game():
+	if mode=="ride":
+		if ride.bus_route: ride.finish_bus()
+		else: ride.park()
 	freeze("menu")
 	if not save():
 		menu()
@@ -265,7 +324,13 @@ func quit_game():
 	get_tree().quit()
 
 func _process(delta):
-	fx.room(p.position,map.Atlas.at(p.position)!="",delta)
+	var eye=ride.camera.global_position if mode=="ride" else p.position
+	fx.room(eye,map.Atlas.at(eye)!="",delta)
+	if Time.get_ticks_msec()>monitor_at:
+		monitor_at=Time.get_ticks_msec()+300
+		fps_label.visible=life.debug or prefs.get_value("game","meter",false)
+		if fps_label.visible:
+			fps_label.text=("%d FPS"%Engine.get_frames_per_second())+("   ·   F8   ТЕСТ    %d, %d"%[eye.x,eye.z] if life.debug else "")
 	if fishing:
 		fish_bar.value=50+48*sin(Time.get_ticks_msec()*.003)
 	if mode!="walk" or ui.help_panel.visible: return
@@ -274,14 +339,22 @@ func _process(delta):
 		elapsed=0
 		s.advance(1)
 		sync()
-	if absf(p.position.x)>41 or absf(p.position.z)>34 or p.position.y < -2: arrive()
+	if not Valley.contains(p.position) or p.position.y < -2: arrive()
 	map.focus(p.position,delta)
 	var place=map.Atlas.at(p.position)
-	ui.tip.text=map.Atlas.quarter(p.position) if place.is_empty() else map.SPOTS[place][5]
+	ui.tip.text=map.Atlas.quarter(p.position)
+	if place in map.SPOTS: ui.tip.text=English.PLACES[place] if s.en else map.SPOTS[place][5]
+	if place in Valley.ESTATES: ui.tip.text=Valley.ESTATES[place][5]
+	if map.held!="":
+		map.placement(p.camera)
+		ui.aim.show()
+		ui.aim.text=("E   поставить" if map.preview_ok else "Нужно свободное место")+ "      Q   повернуть      Esc   отменить"
+		return
 	target=aim()
 	ui.aim.visible=target!=""
-	if target!="":
-		ui.aim.text=(("E   "+Book.PEOPLE[target][0]+"     R   передать") if s.is_open(target) else "Вне смены   ·   M   расписание") if target in Book.PEOPLE else "E   "+Work.TITLES[target]
+	if target in Book.PEOPLE:
+		ui.aim.text="E   "+Book.PEOPLE[target][0]+"     G   общение"+("     R   передать" if s.is_open(target) else "     ·   вне смены")
+	elif target!="": ui.aim.text="E   "+map.titles.get(target,Work.TITLES.get(target,""))
 
 func aim():
 	ray.force_raycast_update()
@@ -289,6 +362,9 @@ func aim():
 	return thing.get_meta("key","") if thing else ""
 
 func route(event):
+	if mode=="ride":
+		ride.route(event)
+		return
 	if event is InputEventMouseMotion:
 		if mode=="walk" and not ui.help_panel.visible: p.on_input(event)
 		return
@@ -296,9 +372,16 @@ func route(event):
 	if not ui.help_panel.visible and mode=="talk" and ui.talk.composer.route_key(event): return
 	if not event.pressed or event.echo: return
 	var code=event.physical_keycode if event.physical_keycode else event.keycode
+	if map.held!="":
+		if code==KEY_Q: map.facing+=PI*.25
+		elif code==KEY_ESCAPE or (code==KEY_E and map.preview_ok):
+			map.release(s,code==KEY_E)
+			walk()
+		return
 	if ui.help_panel.visible:
 		if code in [KEY_ESCAPE,KEY_F1,KEY_F2]: close_help()
 		else: return
+	elif code==KEY_F8 and mode in ["walk","menu","use"] and active: life.developer()
 	elif code==KEY_F1: reference()
 	elif code==KEY_F2: inspector(last if last!="" else "ida")
 	elif mode=="use" and code in [KEY_M,KEY_TAB] and open_book!="":
@@ -314,9 +397,12 @@ func route(event):
 			KEY_TAB: journal()
 			KEY_M: town_map()
 			KEY_E:
-				if aim()!="":
+				if aim()=="car": ride.begin()
+				elif aim()!="":
 					ray.get_collider().get_child(1).interact(p.player_interaction_component)
 					if mode=="talk": ui.talk.composer.suppress_opener(event)
+			KEY_G:
+				if aim() in Book.PEOPLE: life.social(aim())
 			KEY_R:
 				if aim() in Book.PEOPLE and s.is_open(aim()): hand_menu(aim())
 			_: return
@@ -369,10 +455,10 @@ func page(text,wide=false):
 	return v
 
 func use(key):
+	if key in map.titles:
+		life.action(key)
+		return
 	if key in Book.PEOPLE:
-		if not s.is_open(key):
-			done("Сейчас закрыто. Часы работы указаны на карте · M")
-			return
 		chat(key)
 		return
 	if Work.HOSTS.has(key) and not s.is_open(Work.HOSTS[key]):
@@ -422,10 +508,10 @@ func use(key):
 			fishing=true
 			ui.button(v,"Подсечь",catch_fish)
 		"coffee":
-			ui.line(v,"Pia   /   Die Pause tut gut. Nika kauft Fisch und Brot.")
+			ui.line(v,"Pia   /   A break feels good. Nika buys fish and bread." if s.en else "Pia   /   Die Pause tut gut. Nika kauft Fisch und Brot.")
 			ui.line(v,"Перерыв с Пией · 30 минут. Еду и напитки подают здесь.")
 			for offer in Work.CAFE:
-				ui.button(v,offer[0]+"   ·   "+str(offer[1])+" €",coffee.bind(offer))
+				ui.button(v,drink(offer)+"   ·   "+str(offer[1])+" €",coffee.bind(offer))
 		"stall","shelf":
 			if key=="stall" and s.node("otto")=="stock":
 				ui.line(v,s.opening_line(),24,ui.GOLD)
@@ -439,7 +525,7 @@ func use(key):
 			else:
 				if key=="stall":
 					ui.line(v,"Профиль лавки    ·    "+item_name(s.d.theme)+"   ×   4 €",23,ui.GOLD)
-					ui.line(v,"Сегодняшний заказ выполнен" if s.d.fair_day==s.d.day else "Tagesangebot    /    "+Book.GOODS[s.special()][0]+"    ·    7 €")
+					ui.line(v,"Сегодняшний заказ выполнен" if s.d.fair_day==s.d.day else ("Today    /    " if s.en else "Tagesangebot    /    ")+s.word(s.special())+"    ·    7 €")
 					ui.line(v,"За первый товар дня платят больше. Остальные изделия продаются по 3 €.")
 				else: ui.line(v,"Продать готовое изделие или рыбу за 1 €")
 				var count=0
@@ -450,15 +536,15 @@ func use(key):
 				if not count: ui.line(v,"В сумке пока нет товаров для продажи.")
 
 func item_name(k):
-	return Book.GOODS[k][0]+" · "+Book.GOODS[k][2]
+	return s.word(k)+" · "+Book.GOODS[k][2]
 
 func oven():
 	if s.amount("dough")==0:
 		done("Сначала приготовьте тесто за столом с миской")
 		fx.hit("error")
 		return
-	var v=page("Backstube    /    Печь")
-	ui.line(v,"Brot    210 Grad       ·       Brötchen    180 Grad",23,ui.GOLD)
+	var v=page("Bakery    /    Печь" if s.en else "Backstube    /    Печь")
+	ui.line(v,"Bread    210 °C       ·       Rolls    180 °C" if s.en else "Brot    210 Grad       ·       Brötchen    180 Grad",23,ui.GOLD)
 	ui.line(v,"Выберите порции, температуру и выпечку. Одна порция расходует одну заготовку.",17,ui.MUTED)
 	var batch=[1,180]
 	var counters=ui.row(v)
@@ -499,7 +585,7 @@ func oven():
 
 func saw():
 	if not s.amount("wood"):
-		done("Нужна доска · Holz")
+		done("Нужна доска · "+s.word("wood"))
 		return
 	var v=page("Säge    /    Раскрой доски")
 	var mark=2+posmod(int(s.d.seed)+s.amount("cut")*3+s.d.minute,7)
@@ -528,7 +614,7 @@ func make(key,i):
 		done("Сумка полна" if recipe[0]=="" or s.amount(recipe[0]) else "Нужно взять · "+item_name(recipe[0]))
 		return
 	last_good=recipe[1]
-	done("+  "+item_name(recipe[1])+"   × "+str(s.amount(recipe[1]))+"\n"+Work.TIPS.get(key,""))
+	done("+  "+item_name(recipe[1])+"   × "+str(s.amount(recipe[1]))+"\n"+Work.TIPS.get(key,"").replace("Binden","Wrap" if s.en else "Binden"))
 	fx.hit({"saw":"saw","mix":"fold","join":"tray","bind":"fold"}.get(key,"pick"))
 
 func wait_until(hour):
@@ -558,7 +644,10 @@ func catch_fish():
 	if s.change({},{"fish":1}):
 		s.d.caught+=1
 		s.advance(15)
-		done("Ben   /   Ein Fisch! +1")
+		done("Ben   /   A fish! +1" if s.en else "Ben   /   Ein Fisch! +1")
+
+func drink(offer):
+	return {"Kaffee":"Coffee","Kuchen":"Cake","Tee":"Tea"}[offer[0]] if s.en else offer[0]
 
 func coffee(offer):
 	if s.d.coins<offer[1]:
@@ -567,9 +656,9 @@ func coffee(offer):
 		return
 	s.d.coins-=offer[1]
 	s.d.people.pia.friend+=1
-	s.d.people.pia.last="Danke für die Pause!"
+	s.d.people.pia.last="Thanks for taking a break!" if s.en else "Danke für die Pause!"
 	s.advance(30)
-	done("Pia   /   "+offer[0]+"   ·   −%d €     Danke! Bis bald!"%offer[1])
+	done("Pia   /   "+drink(offer)+"   ·   −%d €     "%offer[1]+("Thank you! See you!" if s.en else "Danke! Bis bald!"))
 	fx.hit("coin")
 	map.actors.pia.set_emotion("happy")
 	var serving=Node3D.new()
@@ -616,7 +705,7 @@ func hand_menu(id):
 		var h=ui.row(v)
 		ui.line(h,item_name(k))
 		for n in range(1,mini(s.amount(k),3)+1):
-			ui.button(h,str(n)+" × "+Book.GOODS[k][0 if n==1 else 1],deliver.bind(id,k,n))
+			ui.button(h,str(n)+" × "+s.word(k,n!=1),deliver.bind(id,k,n))
 
 func deliver(id,k,n):
 	var result=s.handover(id,k,n)
@@ -629,12 +718,16 @@ func deliver(id,k,n):
 	done(result)
 	fx.hit("coin" if "+" in result else "error")
 
-func town_map():
+func town_map(force=false):
+	if p.position.x< -39 and not force:
+		life.region()
+		return
 	var v=page("Линденкай",true)
 	open_book="map"
 	var row=ui.row(v)
 	row.add_theme_constant_override("separation",24)
 	var plan=preload("plan.gd").new(p.position,p.body.rotation.y)
+	plan.en=s.en
 	plan.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	plan.custom_minimum_size.y=clampf(ui.root.size.y*.61,375,517)
 	row.add_child(plan)
@@ -645,6 +738,7 @@ func town_map():
 	ui.line(hours,"Сегодня    ·    %02d∶%02d"%[int(s.d.minute/60),int(s.d.minute)%60],21,ui.GREEN)
 	ui.divider(hours)
 	for id in Book.PEOPLE:
+		if id in ["eve","finn"]: continue
 		var resident=Book.PEOPLE[id]
 		var entry=ui.row(hours)
 		var color=ui.GREEN if s.is_open(id) else ui.MUTED
@@ -652,14 +746,14 @@ func town_map():
 		dot.custom_minimum_size.x=16
 		dot.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 		ui.line(entry,resident[0],17,color)
-		var site=ui.line(entry,resident[2],16,ui.MUTED)
+		var site=ui.line(entry,English.PEOPLE[id][0] if s.en else resident[2],16,ui.MUTED)
 		site.size_flags_stretch_ratio=1.6
 		var time=ui.line(entry,"%02d–%02d"%[resident[3],resident[4]],16,color)
 		time.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	ui.divider(hours)
 	ui.line(hours,"●   На месте       ○   Вне смены",15,ui.MUTED)
 	ui.line(hours,"Север вверху. Светлые точки отмечают входы, стрелка показывает ваш взгляд.",16)
-	ui.line(hours,"Дождаться нужного часа можно дома, в кафе и в магазине.",16,ui.MUTED)
+	ui.button(hours,"Долина   ·   автобус и машина",life.region)
 
 func journal(tab=0):
 	var v=page("Путевой дневник")
@@ -669,7 +763,9 @@ func journal(tab=0):
 	for i in labels.size():
 		var b=ui.button(tabs,labels[i],journal.bind(i))
 		if i==tab: ui.accent(b)
+	ui.quiet(ui.button(tabs,"Знакомые",life.contacts))
 	if tab==0:
+		if s.d.get("apples",0): ui.line(v,"Яблоки   × %d"%s.d.apples)
 		var stock=s.inventory()
 		if stock.is_empty():
 			ui.gap(v,6)
@@ -678,7 +774,7 @@ func journal(tab=0):
 		else:
 			for k in stock:
 				var entry=ui.row(v)
-				ui.line(entry,Book.GOODS[k][0],20,ui.GREEN)
+				ui.line(entry,s.word(k),20,ui.GREEN)
 				ui.line(entry,Book.GOODS[k][2],18,ui.MUTED)
 				var amount=ui.line(entry,"× "+str(stock[k]),19)
 				amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -779,7 +875,7 @@ func reference():
 
 func glossary(q,list):
 	ui.empty(list)
-	var words=preload("../data/words.gd")
+	var words=English if s.en else preload("../data/words.gd")
 	var filter=q.strip_edges().to_lower()
 	var found=0
 	for pattern in words.PATTERNS:
@@ -800,15 +896,15 @@ func glossary(q,list):
 const Lessons=preload("../data/lessons.gd")
 
 func course():
-	var v=page("Schule    /    Уроки Иды")
+	var v=page("School    /    Уроки Иды" if s.en else "Schule    /    Уроки Иды")
 	ui.line(v,"Выберите тему. Каждое занятие можно повторить с другим примером.",18,ui.MUTED)
-	for i in Lessons.UNITS.size():
+	for i in (English.UNITS if s.en else Lessons.UNITS).size():
 		var count=s.d.lessons.get(str(i),0)
-		var entry=ui.button(v,"%02d      %s"%[i+1,Lessons.UNITS[i][0]]+("    ·    ✓ %d"%count if count else ""),lesson.bind(i))
+		var entry=ui.button(v,"%02d      %s"%[i+1,(English.UNITS if s.en else Lessons.UNITS)[i][0]]+("    ·    ✓ %d"%count if count else ""),lesson.bind(i))
 		entry.alignment=HORIZONTAL_ALIGNMENT_LEFT
 
 func lesson(i):
-	var u=Lessons.UNITS[i]
+	var u=(English.UNITS if s.en else Lessons.UNITS)[i]
 	var v=page("Ida    /    "+u[0])
 	ui.line(v,"Правило",17,ui.GOLD)
 	ui.line(v,u[1])

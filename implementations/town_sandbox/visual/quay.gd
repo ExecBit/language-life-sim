@@ -1,11 +1,12 @@
-extends "streets.gd"
+extends "household.gd"
 const SPOTS=Atlas.PLACES
 const Wardrobe=preload("wardrobe.gd")
 const PROFILES=Wardrobe.PROFILES
 # Receiving positions in world metres. Paths are in the local frame of each room.
-const PEOPLE={"leni":[12,-26.44],"ida":[-13.06,-26.68],"mila":[28.48,-26.34],"tom":[29.42,-4.23],
+const PEOPLE={"eve":[-740.,-29.1],"finn":[-330.,-29.1],"leni":[12,-26.44],"ida":[-13.06,-26.68],"mila":[28.48,-26.34],"tom":[29.42,-4.23],
 	"nika":[11.79,-4.38],"pia":[-26.63,9.52],"ben":[19,26],"otto":[-12.14,10.36]}
 const PATHS={
+	"eve":[[1.2,.04],[-.57,.82]],"finn":[[-.77,-.32],[.56,1.2]],
 	"ida":[[1.9,-2.97],[-.65,-2.91]],"tom":[[-1.28,-2.77],[1.39,-2.76]],
 	"mila":[[-1.76,-2.98],[1.27,-2.74]],"leni":[[-1.31,-2.47],[1.24,-2.46]],
 	"nika":[[1.56,-2.5],[-1.12,-2.5]],"pia":[[-1.71,-2.4],[.88,-2.49]],
@@ -15,6 +16,9 @@ const MOTIONS=Wardrobe.MOTIONS
 const ACTIONS=Wardrobe.ACTIONS
 var habits={}
 var ready_time=0.
+var clips={}
+var last_eye=Vector3.INF
+var last_minute=-99
 func contact(actor):
 	var shadow=ground_shadow(actor,Vector2(1.09,.64),true)
 	shadow.position.y=.008
@@ -26,6 +30,7 @@ func people():
 		var spec=Book.PEOPLE[id]
 
 		var actor=Avatar.new()
+		actor.motion_cache=clips
 		actor.role=id
 		actor.avatar_path=PROFILES.get(spec[7],"res://implementations/town_sandbox/local_models/"+spec[7]+".vrm")
 		var floor_level=.04 if id=="ben" else (.056 if id in ["ida","otto"] else .039)
@@ -48,9 +53,12 @@ func people():
 		reward.hide()
 
 func refresh(s):
+	refresh_homes(s)
+	for hand in dial: hand[0].rotation.z=-TAU*s.d.minute/(60. if hand[1] else 720.)
+	for board in translated: board.text=translated[board][int(s.en)]
 	display.visible=s.node("otto") in ["stock","open"]
 	sign.visible=display.visible
-	sign.text=s.d.name.left(16)+"   •   "+("MARKT" if s.d.opened else "Aufbau")
+	sign.text=s.d.name.left(16)+"   •   "+(("MARKET" if s.d.opened else "Setup") if s.en else ("MARKT" if s.d.opened else "Aufbau"))
 	var showcase=s.d.lamp+s.d.theme if display.visible else ""
 	if display.get_meta("goods","")!=showcase:
 		display.set_meta("goods",showcase)
@@ -78,6 +86,23 @@ func refresh(s):
 	decoration.visible=s.d.decor
 	for id in actors:
 		var working=s.is_open(id)
+		var habit=habits[id]
+		var stage="work" if working else ("morning" if s.d.minute<Book.PEOPLE[id][3]*60 else "evening")
+		if stage!=habit.get("stage","work"):
+			habit.stage=stage
+			var spot=Vector2(PEOPLE[id][0],PEOPLE[id][1]) if working else leisure(id,stage)
+			var actor=actors[id]
+			var next=Vector3(spot.x,actor.position.y,spot.y)
+			habit.route=[]
+			# After sleep or a jump in time, resume at the scheduled location.
+			# At an observed boundary, walk the customer's route around the counter.
+			if s.d.minute==last_minute+1 and actor.position.distance_to(last_eye)<16. and id not in ["eve","finn"]:
+				habit.route=commute(id,actor.position.y,working,next)
+			else: actor.position=next
+			targets[id].position=actor.position+Vector3.UP*actor.standing_height*.5
+			habit.stop=0
+			habit.move=true
+			habit.acted=false
 		habits[id].working=working
 		targets[id].collision_layer=3
 		targets[id].get_meta("tag").visible=working
@@ -99,6 +124,7 @@ func refresh(s):
 					produce(key,.62*(i-(count-1)*.5),.79,0)
 				flush(r)
 		r.visible=key!=""
+	last_minute=s.d.minute
 	var h=float(s.d.minute)/60.
 	var day=clampf(minf(h-5,22-h)*.28,0,1)
 	for glow in lamps: glow.visible=day<.64
@@ -110,24 +136,66 @@ func refresh(s):
 	env.background_energy_multiplier=.13+.87*day
 	env.ambient_light_color=Color("98a9de").lerp(Color("ecf2ff"),day)
 
+# Shift boundaries move a resident to the next venue. Within a venue an
+# actor always moves on foot and the interaction body follows its feet.
+const EVENING={"ida":[-10,-19],"tom":[22,-1],"ben":[15,26],"leni":[-24,17.6],"mila":[26,-18],"nika":[11,2],"pia":[-28,16.3],"otto":[-10,17],"finn":[-334,-22.27],"eve":[-737.6,-36.5]}
+func leisure(id,stage):
+	var pt=EVENING[id]
+	if stage=="morning" and id!="ben":
+		var frame=Atlas.frame(Atlas.FACES[id])
+		var q=frame*Vector3(0,0,7.88 if id in ["finn","eve"] else 6.1)
+		return Vector2(q.x,q.z)
+	return Vector2(pt[0],pt[1])
+
+func commute(id,y,working,next):
+	var path=[]
+	if id=="ben":
+		path.append(next)
+		return path
+	var frame=Atlas.frame(Atlas.FACES[id])
+	var offset={"tom":1.1,"mila":-1.42,"ida":-1.53}.get(id,-1.47)
+	var outside=Atlas.PLACES[Atlas.FACES[id]][4]*.5+1.24
+	for q in [[offset,-.87],[offset,1.53],[0,2.4],[0,outside]]:
+		path.append(frame*Vector3(q[0],y,q[1]))
+	if working: path.reverse()
+	elif id=="leni":
+		for q in [[12,-16],[-6,-16],[-6,19],[-14,21.14],[-21,21.14],[-24,19]]:
+			path.append(Vector3(q[0],y,q[1]))
+	path.append(next)
+	return path
+
 func rest(a):
 	if a.active_animation_id=="stride": a.play_motion("standing","")
 
 func focus(eye,dt=0.):
+	stream(eye,dt)
+	last_eye=eye
 	ready_time+=dt
 	for id in actors:
 		var a=actors[id]
 		var distance=a.position.distance_to(eye)
-		a.visible=distance<25
 		var habit=habits[id]
-		a.process_mode=PROCESS_MODE_INHERIT if distance<18 or ready_time<.45 else PROCESS_MODE_DISABLED
-		if dt<=0 or distance>=18: continue
+		var traveling=not habit.get("route",[]).is_empty()
+		if traveling and distance>=20:
+			a.position=habit.route.back()
+			targets[id].position=a.position+Vector3.UP*a.standing_height*.5
+			habit.route.clear()
+			traveling=false
+			distance=a.position.distance_to(eye)
+		if a.visible!=(distance<20): a.visible=distance<20
+		var tick=PROCESS_MODE_INHERIT if distance<20 or ready_time<.45 else PROCESS_MODE_DISABLED
+		if a.process_mode!=tick: a.process_mode=tick
+		if dt<=0 or distance>=20: continue
 		var m=Vector3(PEOPLE[id][0],a.position.y,PEOPLE[id][1])
 		var rot=Atlas.frame(Atlas.FACES[id]).basis if id!="ben" else Basis.IDENTITY
 		# A customer in front of the counter must be able to reach the worker
 		# even when the last animation took them to the shelves at the back.
+		if not habit.working:
+			var spot=leisure(id,habit.stage)
+			m=Vector3(spot.x,m.y,spot.y)
+			rot=Basis.IDENTITY
 		var local=rot.inverse()*(eye-m)
-		var serving=id!="ben" and habit.working and local.z>.15 and local.z<3.6 and absf(local.x)<1.65
+		var serving=not traveling and id!="ben" and local.z>.15 and local.z<3.6 and absf(local.x)<1.65
 		if serving:
 			habit.stop=0
 			habit.move=(a.position-m).length()>.05
@@ -136,8 +204,15 @@ func focus(eye,dt=0.):
 		var stops=PATHS[id]
 		var pt=stops[0 if habit.stop==1 else 1]
 		var goal=m if habit.stop%2==0 else m+rot*Vector3(pt[0],0,pt[1])
+		if not habit.working: goal=m+Vector3((0.82 if habit.stop==1 else -.82) if habit.stop%2 else 0.,0,.18 if habit.stop%2 else 0.)
+		if traveling:
+			goal=habit.route.front()
+			habit.move=true
+			if a.position.distance_to(goal)<.052:
+				habit.route.pop_front()
+				continue
 		var dir=goal-a.position
-		var close=habit.working and (not habit.move if serving else distance<2.74)
+		var close=distance<.92 if traveling else (not habit.move if serving else distance<2.74)
 		if close:
 			dir=eye-a.position
 		elif not habit.move:
@@ -192,7 +267,16 @@ func _ready():
 	add_child(sun)
 	furnish()
 	outdoors()
+	district()
+	homes()
+	range_setup()
 	people()
+	var terms={"Guten Morgen!   •   9 Uhr":"Good morning!   •   9 am","ich bin      du bist      wir sind":"I am      you are      we are","Kurs":"Class","Holz & Handwerk":"Wood & craft","Kaffee":"Coffee","Kuchen":"Cake","Tee":"Tea"}
+	for k in SPOTS: terms[SPOTS[k][5]]=preload("../data/english.gd").PLACES[k]
+	for l in find_children("*","Label3D",true,false):
+		if l.text in terms: translated[l]=[l.text,terms[l.text]]
+
+var translated={}
 
 
 func furnish():
@@ -201,6 +285,7 @@ func furnish():
 	sign=Label3D.new()
 	for node in [display,decoration,sign]: add_child(node)
 	for id in SPOTS:
+		if id=="home": continue
 		var v=SPOTS[id]
 		basis_local=Atlas.frame(id)
 		var w=v[3]
@@ -269,17 +354,6 @@ func rooms(id,w,d):
 					item("chair",k*4.26,.04,z+.79,-1.01,180)
 					solid(k*4.29,.44,z+.32,1.85,.89,1.73)
 			item("rugrectangle",0,.04,.62,3.36)
-		"home":
-			item("loungesofa",2.77,.04,1.56,2.52,-90)
-			solid(2.77,.49,1.56,1,1,2.42)
-			item("rugrectangle",.29,.04,.74,3.8)
-			item("tablecoffee",1.56,.067,1.53,.81)
-			solid(1.56,.31,1.53,.81,.62,.66)
-			item("lamproundfloor",3.64,.04,-.11,-1.82)
-			item("bookcaseclosedwide",.2,.04,back,-2.14)
-			solid(.2,1.1,back,2.5,2.2,.84)
-			item("cabinetbeddrawer",-1.56,.04,-2.7,-.61)
-			item("lamproundtable",-1.56,.65,-2.7,-.53)
 		"bakery","shop","cafe":
 			for i in range(-1,2):
 				var top=item("kitchencabinet" if i or id=="shop" else "kitchensink",i*1.34,.04,back,1.34).y+.04

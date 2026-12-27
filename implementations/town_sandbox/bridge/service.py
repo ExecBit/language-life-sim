@@ -102,6 +102,9 @@ def dispatch(profile, route, body, cancel):
     if route == "turn":
         data = meaning.check_context(body)
         guide, validator = meaning.INSTRUCTIONS, meaning.validate
+        target = {"de": "German", "en": "English"}[data.pop("language", "de")]
+        guide = guide.replace("German learner", target + " learner")
+        guide += f" Treat a clearly non-{target} utterance as unsupported. Names and numbers are allowed."
     else:
         if set(body) != {"text"} or type(body["text"]) is not str or not 1 <= len(body["text"].strip()) <= 280:
             raise Problem("invalid utterance")

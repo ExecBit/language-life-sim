@@ -19,7 +19,7 @@ func run():
 	if out.is_empty(): out="res://implementations/town_sandbox/.local/review/"
 	DirAccess.make_dir_recursive_absolute(out)
 	view=SubViewport.new()
-	view.size=Vector2i(2048,520)
+	view.size=Vector2i(2560,520)
 	view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	root.add_child(view)
 	camera=Camera3D.new()
@@ -44,7 +44,7 @@ func run():
 		a.role=id
 		var profile=Book.PEOPLE[id][7]
 		a.avatar_path=Quay.PROFILES.get(profile,"res://implementations/town_sandbox/local_models/"+profile+".vrm")
-		a.position.x=(lineup.size()-3.5)*1.047
+		a.position.x=(lineup.size()-4.5)*1.047
 		a.rotation.y=PI
 		view.add_child(a)
 		a.fit_stature(Quay.EYES[id])

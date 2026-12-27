@@ -8,7 +8,10 @@ func outdoors():
 	for k in [-1,1]:
 		solid(k*22,-.3,0,36,.6,66)
 		pave(k*22,.008,0,36,66,"c4aea1" if k<0 else "cdbb98",1)
-		solid(k*39.5,2,0,1,4,66)
+		if k==1: solid(39.5,2,0,1,4,66)
+		else:
+			solid(-39.5,2,-27,1,4,12)
+			solid(-39.5,2,11,1,4,44)
 		solid(0,2,k*32.5,80,4,1)
 		for edge in [[-25.75,14.5],[-5,17],[20.75,24.5]]:
 			solid(k*4.05,.51,edge[0],.18,1.02,edge[1])
@@ -52,13 +55,16 @@ func rim():
 	# Side and rear streets continue behind the garden walls.
 	for k in [-1,1]:
 		loc(39*k,0,0,-k*90)
-		piece("a4553f",0,.89,0,66,1.78,.44)
-		piece("e5c28c",0,1.8,0,66,.19,.56)
+		for span in ([[0,66]] if k>0 else [[27,12],[-11,44]]):
+			piece("a4553f",span[0],.89,0,span[1],1.78,.44)
+			piece("e5c28c",span[0],1.8,0,span[1],.19,.56)
 		for j in range(-5,6):
+			if k<0 and j in [2,3]: continue
 			piece("713c32",j*6,.96,0,.68,2,.61)
 			piece(TRIM,j*6,1.99,0,.79,.12,.77)
 			item("tree-oak-dark" if j%2 else "tree-oak",j*6,0,-2,-rng.randf_range(4.5,8.23),j*27)
 		for j in range(-2,3):
+			if k<0: continue
 			loc(k*(49+abs(j)*.74),-.5,j*14,-k*90)
 			house(["a","b","c"][posmod(j,3)])
 	loc(0,0,0)
@@ -232,6 +238,7 @@ func linden():
 		solid(0,.52,0,2.22,1.04,.61)
 		flush()
 	for q in Atlas.PLACES:
+		if q=="home": continue
 		var v=Atlas.PLACES[q]
 		basis_local=Atlas.frame(q)
 		for k in [-1,1]:

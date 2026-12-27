@@ -31,4 +31,4 @@ if ! ./town status >/dev/null 2>&1; then
         sleep 0.15
     done
 fi
-"${app[@]}" --rendering-method gl_compatibility --display-driver x11 --max-fps 45 -- "$@"
+"${app[@]}" --rendering-method gl_compatibility --display-driver x11 --max-fps 90 -- "$@"

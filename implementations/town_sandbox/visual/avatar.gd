@@ -190,7 +190,14 @@ func _process(delta: float) -> void:
 		var value := lerpf(float(expression_from[channel]), float(expression_target[channel]), blend)
 		face_mesh.set_blend_shape_value(expression_channels[channel], value)
 
+# Retargeted clips are immutable. Share only across identical source rigs,
+# stride edits and hem corrections within this scene.
+var motion_cache={}
 func play_motion(clip: String, path: String) -> void:
+	var skirt=avatar_path_in_use.get_file() in ["HairSample_Female.vrm","Victoria_Rubin.vrm"]
+	var key_id=[clip,path,skeleton_path,skirt,short_stride]
+	if not library.has_animation(clip) and motion_cache.has(key_id):
+		library.add_animation(clip,motion_cache[key_id])
 	if not library.has_animation(clip):
 		var source := (load(path) as PackedScene).instantiate()
 		var player := source.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
@@ -202,7 +209,7 @@ func play_motion(clip: String, path: String) -> void:
 			animation.track_set_path(i, NodePath(skeleton_path + ":" + str(MAP.get(bone, bone))))
 			if animation.track_get_type(i)!=Animation.TYPE_ROTATION_3D: continue
 			# Wider dresses need clearance during the approach as well as at rest.
-			var full_skirt=avatar_path_in_use.get_file() in ["HairSample_Female.vrm","Victoria_Rubin.vrm"]
+			var full_skirt=skirt
 			if full_skirt and bone in ["LeftArm","RightArm"] and (clip=="stride" or path.ends_with("pick_up_object_table.fbx") or path.ends_with("idle_looking_around.fbx")):
 				var spread=Quaternion(Vector3.BACK,deg_to_rad(15. if bone=="LeftArm" else -15.))
 				for k in animation.track_get_key_count(i):
@@ -230,6 +237,7 @@ func play_motion(clip: String, path: String) -> void:
 					var v:Vector3=animation.track_get_key_value(i,key)
 					animation.track_set_key_value(i,key,Vector3(origin.x,v.y,origin.z))
 		animation.loop_mode = Animation.LOOP_LINEAR if clip=="stride" else Animation.LOOP_NONE
+		motion_cache[key_id]=animation
 		library.add_animation(clip, animation)
 		source.free()
 	active_animation_id = clip
@@ -237,12 +245,12 @@ func play_motion(clip: String, path: String) -> void:
 
 const RESIDENT_SHADER=preload("resident.gdshader")
 const HEM_PROFILES=["HairSample_Female.vrm","HairSample_Male.vrm","Victoria_Rubin.vrm","Sendagaya_Shino.vrm","Sakurada_Fumiriya.vrm"]
-const THREAD={"leni":"d58c49","tom":"995f40","mila":"4d9676","otto":"48798c",
+const THREAD={"eve":"81924b","finn":"3c838f","leni":"d58c49","tom":"995f40","mila":"4d9676","otto":"48798c",
 	"pia":"ba5650","nika":"417c78","ida":"d0b782","ben":"38667c"}
 
 # Rest-space coordinates are an attribute on the instance, so the designs stay
 # stitched to the garment through bending, walking and gestures. No asset writes.
-const APRONS={"leni":"ffebc4","mila":"285540","tom":"713f27","nika":"ad5833","pia":"f1ddba"}
+const APRONS={"eve":"9d542d","finn":"f6e1bb","leni":"ffebc4","mila":"285540","tom":"713f27","nika":"ad5833","pia":"f1ddba"}
 func tailor(m:MeshInstance3D):
 	var source=m.mesh
 	var eligible=false
@@ -288,13 +296,14 @@ func dress(m:MeshInstance3D,index:int,source:StandardMaterial3D):
 	surface.set_shader_parameter("hair","_HAIR" in key)
 	surface.set_shader_parameter("skin","_SKIN" in key)
 	if m.has_meta("tailored") and ("_CLOTH" in key or (role=="nika" and "_Body" in key)):
-		surface.set_shader_parameter("outfit",["","leni","mila","tom","nika","pia","ben","otto","ida"].find(role))
+		surface.set_shader_parameter("outfit",{"finn":1,"eve":2}.get(role,["","leni","mila","tom","nika","pia","ben","otto","ida"].find(role)))
 		surface.set_shader_parameter("apron",Color(APRONS.get(role,"ffdb8d")))
 	if "_CLOTH" in key:
 		# Some older VRMs combine an entire outfit into the shoe material.
 		var one_piece=key.begins_with("N00_")
 		var primary="_Tops_" in key or one_piece
 		var pigment=THREAD.get(role,"547886") if primary else "423939"
+		if role=="eve": pigment="877b3e" if primary else "744937"
 		surface.set_shader_parameter("dye",Color(pigment))
-		surface.set_shader_parameter("recolor",(.64 if one_piece else .79) if primary else .3)
+		surface.set_shader_parameter("recolor",(.94 if role=="eve" else (.64 if one_piece else .79) if primary else .3))
 	m.set_surface_override_material(index,surface)

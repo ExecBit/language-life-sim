@@ -66,7 +66,7 @@ def build(stage):
         copy(path+".import")
     models=[Path("assets/characters/anna.vrm"),Path("assets/characters/fallback.vrm")]
     if not PUBLIC:
-        for profile in ["b","HairSample_Male","HairSample_Female","Sakurada_Fumiriya","Victoria_Rubin","Sendagaya_Shino"]:
+        for profile in ["b","HairSample_Male","HairSample_Female","Sakurada_Fumiriya","Victoria_Rubin","Sendagaya_Shino","Vita","Sendagaya_Shibu"]:
             path=REL/"local_models"/(profile+".vrm")
             if (ROOT/path).exists():
                 models.append(path)
@@ -81,7 +81,7 @@ def build(stage):
             shutil.copyfile(cache,springs/(src.name+".scn"))
     cfg=(ROOT/"project.godot").read_text().splitlines()
     settings={"config/name":'"Lindenkai"', "run/main_scene":'"res://'+REL.as_posix()+'/town.tscn"',
-              "run/max_fps":"45", "config/features":'PackedStringArray("4.7", "GL Compatibility")'}
+              "run/max_fps":"90", "config/features":'PackedStringArray("4.7", "GL Compatibility")'}
     with (stage/"project.godot").open("w") as f:
         for line in cfg:
             k=line.partition("=")[0]

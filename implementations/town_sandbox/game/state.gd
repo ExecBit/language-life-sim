@@ -1,13 +1,30 @@
 extends RefCounted
 const Book = preload("../data/town.gd")
+const English=preload("../data/english.gd")
+const Valley=preload("../data/valley.gd")
+var en=false
 var d := {}
+func line(key:String) -> String:
+	return English.REPLIES.get(key,key) if en else key
+
+func word(key:String,plural=false) -> String:
+	return (English.GOODS if en else Book.GOODS)[key][1 if plural else 0]
+
+func greeting(id,tip=false) -> String:
+	if en: return English.PEOPLE[id][2 if tip else 1]
+	return Book.PEOPLE[id][6 if tip else 5]
+
+func quantity(o:Dictionary) -> String:
+	return English.NUMBERS[int(o.qty)]+" "+word(o.item,o.qty>1) if en else Book.phrase(o)
+
 var bag: CogitoInventory
 var icon: Texture2D
 var pending := {}
 var revision := 0
 
 
-func _init(inventory: CogitoInventory = null, variation:int = 0):
+func _init(inventory: CogitoInventory = null, variation:int = 0,english=false):
+	en=english
 	bag = inventory if inventory else CogitoInventory.new()
 	bag.inventory_slots.resize(18)
 	var pixel := Image.create(16,16,false,Image.FORMAT_RGBA8)
@@ -17,8 +34,12 @@ func _init(inventory: CogitoInventory = null, variation:int = 0):
 		"storage":{},"history":[],"notes":[],"lessons":{},"decor":false,"wins":0,"seed":variation,
 		"hour":16 if variation%2==0 else 18,"lamp":"red_lantern" if variation%2==0 else "blue_lantern",
 		"theme":"","fair":0,"fair_day":0,"opened":false,"options":{},"deliveries":{},"draft":{},"position":[],"caught":0}
+	d.merge(extra_defaults())
 	for id in Book.PEOPLE:
-		d.people[id]={"node":"start","last":Book.PEOPLE[id][5],"met":false,"count":0,"order":{},"friend":0}
+		d.people[id]={"node":"start","last":greeting(id),"met":false,"count":0,"order":{},"friend":0}
+
+func extra_defaults():
+	return {"language":"en" if en else "de","placed":{},"doors":{},"lights":{},"car":[],"journal":{},"social":{},"cooked":0,"harvest":0,"exhibits":0,"apples":0}
 
 func clear_question():
 	pending = {}
@@ -108,12 +129,12 @@ func request_data(id:String,text:String,turn:String) -> Dictionary:
 	if not p.order.is_empty():
 		refs.append(p.order.item)
 		if p.node in ["terms","active","release"]: refs.append(p.order.to)
-	return {"id":turn,"npc":id,"text":text,"last":p.last,"recent":recent.slice(maxi(0,recent.size()-6)),
+	return {"id":turn,"language":d.language,"npc":id,"text":text,"last":p.last,"recent":recent.slice(maxi(0,recent.size()-6)),
 		"question":pending.get("line","") if pending.get("id")==id else "","referents":refs}
 
 func details(id:String,recipient:bool) -> String:
 	var o:Dictionary = d.people[id].order
-	return "%s %s%s." % [Book.TRADES[id][2],Book.phrase(o)," für "+Book.PEOPLE[o.to][0] if recipient else ""]
+	return "%s %s%s." % [English.VERBS[id] if en else Book.TRADES[id][2],quantity(o),line(" für ")+Book.PEOPLE[o.to][0] if recipient else ""]
 
 func propose(id:String,line:String,kind:String,extra:Dictionary={}) -> String:
 	pending={"id":id,"line":line,"node":node(id),"revision":revision,"kind":kind,"extra":extra}
@@ -135,42 +156,42 @@ func submit(id:String,text:String,choice:String,frame:Dictionary) -> Dictionary:
 	var valid_question:bool=old.get("id")==id and old.get("node")==before and old.get("revision")==revision
 	revision+=1
 	if act=="help" and frame.actor=="player" and frame.recipient=="unknown" and missing==["recipient"] and not frame.negated and frame.status=="unclear":
-		reply=propose(id,"Willst du mir helfen?","meaning",{"act":"offer","frame":frame})
+		reply=propose(id,line("Willst du mir helfen?"),"meaning",{"act":"offer","frame":frame})
 	elif frame.status=="unclear" and act=="request" and id=="nika":
-		reply="Welche Laterne möchtest du? Rot oder blau?"
+		reply=line("Welche Laterne möchtest du? Rot oder blau?")
 	elif frame.status=="unclear" and act=="set_time":
-		reply="Um wie viel Uhr?"
+		reply=line("Um wie viel Uhr?")
 	elif frame.status=="unsupported":
-		reply="Bitte nur eine Sache. Was möchtest du?"
+		reply=line("Bitte nur eine Sache. Was möchtest du?")
 	elif frame.status!="clear" or not missing.is_empty() or act=="unknown":
-		reply="Was genau meinst du? Bitte sag es noch einmal."
+		reply=line("Was genau meinst du? Bitte sag es noch einmal.")
 	elif act in ["yes","no"]:
 		if valid_question and old.kind=="contract" and act=="yes" and not frame.negated and not matches_order(frame,p.order):
 			reply=renew_question(id)
 		elif not valid_question or (act=="yes" and frame.negated):
-			reply="Welche Frage meinst du?"
+			reply=line("Welche Frage meinst du?")
 		elif old.kind=="meaning":
 			if act=="yes":
 				act=old.extra.act
 				reply=resolve(id,act,old.extra.frame,effects)
-			else: reply="Gut. Was möchtest du?"
+			else: reply=line("Gut. Was möchtest du?")
 		else: reply=resolve(id,act,frame,effects)
 	elif act=="name" and (frame.name.is_empty() or not text.to_lower().contains(frame.name.to_lower())):
-		reply="Wie heißt du?"
+		reply=line("Wie heißt du?")
 	elif frame.negated and act not in ["lack","decline"]:
-		reply="In Ordnung. Dann nicht."
+		reply=line("In Ordnung. Dann nicht.")
 	# A promise that answers an open work proposal can be the same speech
 	# act as assent. Still check explicitly stated goods, party and count.
 	elif act=="commit" and valid_question and old.kind=="contract" and choice=="yes" and before=="terms":
 		reply=resolve(id,act,frame,effects)
 	elif act=="claim_delivery":
-		reply="Zeig mir bitte die Sachen."
+		reply=line("Zeig mir bitte die Sachen.")
 	elif act=="help":
-		reply="Du brauchst Hilfe? Frag Ida in der Schule."
+		reply=line("Du brauchst Hilfe? Frag Ida in der Schule.")
 	elif not next_node(id,act).is_empty() and choice!=act and act in ["ask_work","offer","commit","decline","want_stand","set_time","request","name","lack"]:
-		var question:String={"ask_work":"Suchst du Arbeit?","offer":"Willst du mir helfen?","commit":"Nimmst du den Auftrag an?",
-			"decline":"Willst du absagen?","want_stand":"Möchtest du einen Stand?","set_time":"Meinst du %s Uhr?" % str(frame.hour),
-			"request":"Möchtest du "+(Book.GOODS[frame.item][0] if frame.item in Book.GOODS else "etwas")+" von mir?","name":"Heißt du "+frame.name+"?","lack":"Fehlt dir etwas?"}[act]
+		var question:String={"ask_work":line("Suchst du Arbeit?"),"offer":line("Willst du mir helfen?"),"commit":line("Nimmst du den Auftrag an?"),
+			"decline":line("Willst du absagen?"),"want_stand":line("Möchtest du einen Stand?"),"set_time":line("Meinst du %s Uhr?") % str(frame.hour),
+			"request":line("Möchtest du ")+(word(frame.item) if frame.item in Book.GOODS else ("something" if en else "etwas"))+line(" von mir?"),"name":line("Heißt du ")+frame.name+"?","lack":line("Fehlt dir etwas?")}[act]
 		reply=propose(id,question,"meaning",{"act":act,"frame":frame})
 	else:
 		reply=resolve(id,act,frame,effects)
@@ -185,20 +206,22 @@ func resolve(id:String,act:String,f:Dictionary,effects:Array) -> String:
 	var p:Dictionary=d.people[id]
 	var target := next_node(id,act)
 	var before:String=p.node
-	if target=="": return "Das kann ich hier nicht machen."
-	if act=="offer" and (f.actor!="player" or f.recipient not in ["npc","unknown"]): return "Wem möchtest du helfen?"
+	if act in ["personal","invite"]: return social_talk(id,act,effects)
+	if not is_open(id) and act not in Book.COMMON: return "I'm off duty. Let's talk tomorrow." if en else "Ich habe Feierabend. Bis morgen!"
+	if target=="": return line("Das kann ich hier nicht machen.")
+	if act=="offer" and (f.actor!="player" or f.recipient not in ["npc","unknown"]): return line("Wem möchtest du helfen?")
 	match act:
-		"greet": return "Hallo%s! %s" % [" "+d.name if p.met and d.name!="" else "",Book.PEOPLE[id][6] if p.met else Book.PEOPLE[id][5]]
+		"greet": return line("Hallo%s! %s") % [" "+d.name if p.met and d.name!="" else "",greeting(id,true) if p.met else greeting(id)]
 		"name":
-			if f.actor!="player" or f.name.strip_edges().is_empty() or "name" in f.inferred: return "Wie heißt du?"
+			if f.actor!="player" or f.name.strip_edges().is_empty() or "name" in f.inferred: return line("Wie heißt du?")
 			d.name=f.name.strip_edges()
 			p.node=target
 			effects.append("name")
-			if target=="hour": return "Gut, %s. Wir brauchen noch einen Termin." % d.name
-			return "Freut mich, %s!" % d.name
-		"ask_place": return Book.PEOPLE[id][6]
-		"thanks": return "Gern geschehen!"
-		"bye": return "Bis bald!"
+			if target=="hour": return line("Gut, %s. Wir brauchen noch einen Termin.") % d.name
+			return line("Freut mich, %s!") % d.name
+		"ask_place": return greeting(id,true)
+		"thanks": return line("Gern geschehen!")
+		"bye": return line("Bis bald!")
 		"repeat":
 			if before in ["terms","release","confirm"]: return renew_question(id)
 			return p.last
@@ -208,7 +231,7 @@ func resolve(id:String,act:String,f:Dictionary,effects:Array) -> String:
 			p.order=Book.order(id,int(d.seed)+int(p.count))
 			p.node=target
 			effects.append("offer")
-			return "%s Du bekommst %d Euro." % [details(id,false),p.order.price]
+			return line("%s Du bekommst %d Euro.") % [details(id,false),p.order.price]
 		"ask_what","ask_count": return renew_question(id) if before=="terms" else details(id,before!="brief")
 		"ask_who":
 			p.node=target
@@ -217,10 +240,10 @@ func resolve(id:String,act:String,f:Dictionary,effects:Array) -> String:
 		"yes","no","commit","decline":
 			if target=="active" and before=="terms":
 				if act=="commit" and (f.actor!="player" or not matches_order(f,p.order)):
-					return "Das stimmt nicht. "+details(id,true)
+					return line("Das stimmt nicht. ")+details(id,true)
 				p.node=target
 				effects.append("contract")
-				return "Abgemacht! "+details(id,true)
+				return line("Abgemacht! ")+details(id,true)
 			if target=="release":
 				p.node=target
 				return renew_question(id)
@@ -228,60 +251,60 @@ func resolve(id:String,act:String,f:Dictionary,effects:Array) -> String:
 				p.node=target
 				p.order={}
 				effects.append("declined")
-				return "Kein Problem. Komm später wieder!"
+				return line("Kein Problem. Komm später wieder!")
 			if target=="permit":
 				p.node=target
 				effects.append("permit")
 				return permit_line()
 			p.node=target
-			return "Gut. "+(time_line() if id=="otto" else details(id,true))
+			return line("Gut. ")+(time_line() if id=="otto" else details(id,true))
 		"lack":
 			var item=Book.TRADES[id][3]
-			if f.item!=item or "item" in f.inferred or f.actor!="player" or amount(item)>0: return "Was fehlt dir genau?"
-			if not change({},{item:1}): return "Deine Tasche ist voll."
+			if f.item!=item or "item" in f.inferred or f.actor!="player" or amount(item)>0: return line("Was fehlt dir genau?")
+			if not change({},{item:1}): return line("Deine Tasche ist voll.")
 			effects.append("pickup:"+item)
-			return "Hier ist "+Book.GOODS[item][0]+"."
+			return line("Hier ist ")+word(item)+"."
 		"want_stand":
-			if d.badges.size()<2 or d.coins<12: return Book.PEOPLE.otto[6]
+			if d.badges.size()<2 or d.coins<12: return greeting("otto",true)
 			p.node=target
-			return "Ein Stand für dich! Wie heißt du?"
+			return line("Ein Stand für dich! Wie heißt du?")
 		"ask_time":
 			p.node=target
 			return permit_line() if target=="permit" else time_line()
 		"set_time":
-			if f.hour!=d.hour or "hour" in f.inferred or f.actor not in ["player","unknown"]: return "Das geht nicht. "+time_line()
+			if f.hour!=d.hour or "hour" in f.inferred or f.actor not in ["player","unknown"]: return line("Das geht nicht. ")+time_line()
 			p.node=target
 			return renew_question(id)
-		"have": return "Gut, du hast schon eine Laterne." if f.item in ["lantern","blue_lantern","red_lantern"] else "Gut, danke."
+		"have": return line("Gut, du hast schon eine Laterne.") if f.item in ["lantern","blue_lantern","red_lantern"] else line("Gut, danke.")
 		"request":
-			if node("otto")!="permit": return "Frag zuerst Otto am Hafen."
-			if f.recipient in Book.PEOPLE: return "Die Laterne ist nur für dich."
+			if node("otto")!="permit": return line("Frag zuerst Otto am Hafen.")
+			if f.recipient in Book.PEOPLE: return line("Die Laterne ist nur für dich.")
 			# "Give me" and "may I receive" have opposite verb actors.
 			if f.actor not in ["npc","player"] or f.recipient!="player" or f.modality not in ["request","question"] or f.item not in ["red_lantern","blue_lantern"] or "item" in f.inferred:
-				return "Welche Laterne möchtest du? Rot oder blau?"
-			if f.quantity!=null and int(f.quantity)!=1: return "Nur eine Laterne pro Farbe."
-			if amount(f.item)>0 or d.storage.get(f.item,0)>0: return "Du hast schon eine."
-			if not change({},{f.item:1}): return "Deine Tasche ist voll."
+				return line("Welche Laterne möchtest du? Rot oder blau?")
+			if f.quantity!=null and int(f.quantity)!=1: return line("Nur eine Laterne pro Farbe.")
+			if amount(f.item)>0 or d.storage.get(f.item,0)>0: return line("Du hast schon eine.")
+			if not change({},{f.item:1}): return line("Deine Tasche ist voll.")
 			p.node=target
 			effects.append("pickup:"+f.item)
-			return "Hier ist die "+Book.GOODS[f.item][0]+"."
-	return "Bitte noch einmal."
+			return line("Hier ist die ")+word(f.item)+"."
+	return line("Bitte noch einmal.")
 
 func matches_order(f:Dictionary,o:Dictionary) -> bool:
 	return (f.item in ["none","unknown",o.item] and (f.quantity==null or f.quantity==o.qty)
 		and f.recipient in ["unknown","none","npc",o.to] and f.hour==null)
 
 func time_line() -> String:
-	return "Nicht um %d Uhr. Komm um %d Uhr zum Stand." % [34-int(d.hour),d.hour]
+	return line("Nicht um %d Uhr. Komm um %d Uhr zum Stand.") % [34-int(d.hour),d.hour]
 
 func permit_line() -> String:
-	return "Um %d Uhr am Stand. Hol bei Nika eine %s. Bring zwölf Euro mit." % [d.hour,Book.GOODS[d.lamp][0]]
+	return line("Um %d Uhr am Stand. Hol bei Nika eine %s. Bring zwölf Euro mit.") % [d.hour,word(d.lamp)]
 
 func renew_question(id:String) -> String:
 	match node(id):
-		"terms": return propose(id,details(id,true)+" Machst du das?","contract")
-		"release": return propose(id,"Willst du den Auftrag wirklich absagen?","release")
-		"confirm": return propose(id,"Also um %d Uhr. Einverstanden?" % d.hour,"date")
+		"terms": return propose(id,details(id,true)+line(" Machst du das?"),"contract")
+		"release": return propose(id,line("Willst du den Auftrag wirklich absagen?"),"release")
+		"confirm": return propose(id,line("Also um %d Uhr. Einverstanden?") % d.hour,"date")
 	return d.people[id].last
 
 func event(id:String,act:String,line:String,effects:Array):
@@ -305,7 +328,7 @@ func handover(person:String,item:String,qty:int) -> String:
 		var p:Dictionary=d.people[id]
 		var o:Dictionary=p.order
 		if p.node!="active" or o.to!=person or o.item!=item: continue
-		if int(o.qty)!=qty: return refused(person,"Die Menge stimmt nicht.")
+		if int(o.qty)!=qty: return refused(person,line("Die Menge stimmt nicht."))
 		if not change({item:qty},{}): return "Не хватает вещей в сумке"
 		d.coins+=int(o.price)
 		if not id in d.badges: d.badges.append(id)
@@ -314,17 +337,17 @@ func handover(person:String,item:String,qty:int) -> String:
 		d.people[person].friend+=1
 		d.deliveries[person]=item
 		d.people[person]["received"]=qty
-		d.people[person].last="Danke für die Lieferung!"
-		var reward := "Danke! +%d €" % o.price
-		event(id,"handover","Danke für deine Arbeit!",["give:"+item,"to:"+person,"pay:"+str(o.price)])
+		d.people[person].last=line("Danke für die Lieferung!")
+		var reward := line("Danke! +%d €") % o.price
+		event(id,"handover",line("Danke für deine Arbeit!"),["give:"+item,"to:"+person,"pay:"+str(o.price)])
 		p.order={}
 		return reward
-	return refused(person,"Das ist nicht für mich.")
+	return refused(person,line("Das ist nicht für mich."))
 
 func install(item:String) -> String:
 	if node("otto")!="permit" or d.opened: return "Нужно договориться с Отто"
 	if int(d.minute/60)!=int(d.hour): return time_line()
-	if item!=d.lamp: return "Die Farbe stimmt nicht."
+	if item!=d.lamp: return line("Die Farbe stimmt nicht.")
 	if d.coins<12 or not change({item:1},{}): return "Не хватает денег или фонаря"
 	d.coins-=12
 	event("otto","install",opening_line(),["-12 €","mounted"])
@@ -343,14 +366,14 @@ func opening_line():
 	if goods.size()!=2: return ""
 	var excluded=Book.TRADES[d.badges[0]][0]
 	var wrong=excluded[0] if goods[0]==excluded[1] else excluded[1]
-	return "Zum Start: %s %s. Zeig uns %s oder %s!" % ["keine" if wrong in ["box","rose","tulip"] else "kein",Book.GOODS[wrong][0],Book.phrase({"item":goods[0],"qty":1}),Book.phrase({"item":goods[1],"qty":1})]
+	return line("Zum Start: %s %s. Zeig uns %s oder %s!") % ["no" if en else "keine" if wrong in ["box","rose","tulip"] else "kein",word(wrong),quantity({"item":goods[0],"qty":1}),quantity({"item":goods[1],"qty":1})]
 
 func exhibit(item):
 	if node("otto")!="stock" or d.opened or item not in window_goods(): return false
 	if not change({item:1},{}): return false
 	d.opened=true
 	d.theme=item
-	event("otto","display","Herzlichen Glückwunsch, %s! Heute beginnt der Markt." % d.name,["exhibit:"+item,"open"])
+	event("otto","display",line("Herzlichen Glückwunsch, %s! Heute beginnt der Markt.") % d.name,["exhibit:"+item,"open"])
 	return true
 
 func special():
@@ -393,11 +416,37 @@ func read_slot(path:String) -> Dictionary:
 	var data=JSON.parse_string(payload)
 	if not data is Dictionary or not data.get("world") is Dictionary or not data.get("bag") is Dictionary: return {}
 	var w:Dictionary=data.world
+	# Extend v2 in memory, keeping German saves and backup checksums intact.
+	if w.get("version")!=2 or not w.get("people") is Dictionary: return {}
+	for key in ["finn","eve"]:
+		if key not in w.people:
+			w.people[key]={"node":"start","last":greeting(key),"met":false,"count":0,"order":{},"friend":0}
+	var extras=extra_defaults()
+	if not w.has("language") and en: return {}
+	w.merge(extras)
+	if w.language!=extras.language or not w.car is Array or w.car.size() not in [0,3]: return {}
+	for key in ["placed","doors","lights","journal","social"]:
+		if not w[key] is Dictionary: return {}
+	for n in ["apples","exhibits","cooked","harvest"]:
+		if typeof(w[n]) not in [TYPE_FLOAT,TYPE_INT] or w[n]<0: return {}
+	for key in w.social:
+		if key not in Book.PEOPLE or not w.social[key] is Dictionary: return {}
+	for section in ["doors","lights"]:
+		for value in w[section].values():
+			if not value is bool: return {}
+	for row in w.placed.values():
+		if not row is Array or row.size()!=4: return {}
+		for n in row:
+			if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(n): return {}
+	if w.car:
+		for n in w.car:
+			if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(n): return {}
+		if not Valley.contains(Vector3(w.car[0],0,w.car[1])): return {}
 	if w.get("version")!=2 or not w.has_all(d.keys()) or not w.people is Dictionary or not w.people.has_all(Book.PEOPLE.keys()): return {}
 	if not w.position is Array or w.position.size() not in [0,5]: return {}
 	for value in w.position:
 		if typeof(value) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(value): return {}
-	if w.position and (absf(w.position[0])>39 or absf(w.position[2])>32 or w.position[1] < -.25 or w.position[1]>5): return {}
+	if w.position and (not Valley.contains(Vector3(w.position[0],0,w.position[2])) or w.position[1] < -.25 or w.position[1]>5): return {}
 	for key in data.bag:
 		if not Book.GOODS.has(key) or not int(data.bag[key]) in range(1,100): return {}
 	return data
@@ -441,3 +490,42 @@ func wait_until(hour:int):
 		d.caught=0
 	d.minute=hour*60
 	revision+=1
+# A personal question reveals a preference. Repetition never farms trust.
+func social_talk(id,act,effects):
+	var p=d.people[id]
+	var record=d.social.get(id,{})
+	d.social[id]=record
+	if act=="personal":
+		if record.get("talk",0)!=d.day:
+			record.talk=d.day
+			p.friend+=1
+			effects.append("trust")
+		return Valley.SOCIAL[id][2 if en else 1]
+	if p.friend<2: return "Let's get to know each other first." if en else "Lernen wir uns erst kennen."
+	if record.get("visit",0)==d.day: return "Tomorrow?" if en else "Morgen?"
+	record.plan=d.day
+	effects.append("meeting")
+	return "Yes! Let's spend some time together." if en else "Gern! Machen wir etwas zusammen."
+
+func offer_gift(id,key):
+	var record=d.social.get(id,{})
+	if record.get("gift",0)==d.day or not d.people[id].met or not change({key:1},{}): return "Подарок не передан"
+	var favorite=key==Valley.SOCIAL[id][0]
+	d.social[id]=record
+	record.gift=d.day
+	record.last=key
+	d.people[id].friend+=2 if favorite else 1
+	var response=("My favourite! Thank you!" if en else "Mein Lieblingsgeschenk! Danke!") if favorite else ("Thanks!" if en else "Danke!")
+	event(id,"thanks",response,["gift:"+key])
+	return response+"   ·   +"+("2" if favorite else "1")
+
+func hangout(id):
+	var record=d.social.get(id,{})
+	if record.get("plan",0)!=d.day or record.get("visit",0)==d.day: return ""
+	record.visit=d.day
+	if not record.has("letter"): record.letter=d.day+1
+	d.people[id].friend+=1
+	d.journal[id]=Valley.SOCIAL[id][4]
+	event(id,"invite","That was fun!" if en else "Das hat Spaß gemacht!",["memory"])
+	advance(30)
+	return d.journal[id]
