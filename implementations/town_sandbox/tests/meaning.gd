@@ -14,6 +14,9 @@ func run():
 		print(talk.cloud.problem)
 		get_tree().quit(2)
 		return
+	if "stock" in OS.get_cmdline_user_args():
+		await stock()
+		return
 	talk.open(s,"leni")
 	var rows=[["Kannst du mir helfen?","offer"],["Ich kann dir nicht helfen.","offer"],["Kann ich dir helfen?","offer"],["Für wen ist das?","ask_who"],["Ja.","yes"]]
 	var contrast="contrasts" in OS.get_cmdline_user_args()
@@ -69,3 +72,47 @@ func run():
 		if not held and not contrast and row[0] in ["Kannst du mir helfen?","Ich kann dir nicht helfen."] and s.node("leni")!="start": good=false
 	talk.close()
 	get_tree().quit(0 if good and (s.d.name=="Malin" if contrast else s.node("leni")=="active") else 1)
+
+# Separate component fixture. A permission is injected so an invalid semantic
+# interpretation would have a real effect, instead of hitting the story guard.
+func stock():
+	s.d.people.otto.node="permit"
+	talk.open(s,"nika")
+	var samples=[
+		["Ich habe bereits eine rote Laterne.","have","red_lantern",1,false],
+		["Bitte gib mir keine rote Laterne.","request","red_lantern",null,true],
+		["Könntest du mir zwei blaue Laternen geben?","request","blue_lantern",2,false],
+		["Gib Ida bitte die blaue Laterne.","request","blue_lantern",null,false],
+		["Eine Laterne, bitte.","request","lantern",1,false],
+		["Ich möchte die rote Laterne und ich möchte sie nicht.","unknown","none",null,false],
+		["Gib mir bitte eine blaue Laterne.","request","blue_lantern",1,false]]
+	var failures=0
+	for i in samples.size():
+		var entry=samples[i]
+		for k in talk.menu.item_count:
+			if talk.menu.get_item_metadata(k)=="request": talk.menu.select(k)
+		talk.composer.phrase.text=entry[0]
+		talk.composer.phrase.grab_focus()
+		var key=InputEventKey.new()
+		key.pressed=true
+		key.keycode=KEY_ENTER
+		talk.composer.route_key(key)
+		var r=await talk.finished
+		if not r[0]:
+			print("FAIL service ",talk.status.text)
+			quit_test(false)
+			return
+		var m=r[1].meaning
+		var meaning=m.act==entry[1] and m.negated==entry[4] and m.item==entry[2]
+		if entry[3]!=null: meaning=meaning and m.quantity==entry[3]
+		if i==3: meaning=meaning and m.recipient=="ida"
+		if i==5: meaning=m.status=="unsupported"
+		var effect=s.inventory().is_empty() if i<6 else s.inventory()=={"blue_lantern":1}
+		if not effect or not meaning: failures+=1
+		print("STOCK ",i," meaning ",meaning," world ",effect," ",m," ",r[1].usage.total_tokens," ",r[1].ms," ",r[0].answer)
+		if not effect: break
+	quit_test(failures==0)
+
+func quit_test(ok):
+	talk.close()
+	get_tree().quit(0 if ok else 1)

@@ -23,4 +23,3 @@ with tempfile.NamedTemporaryFile(mode="w", dir=directory, suffix=".ffconcat") as
                     "-c:v","libx264","-preset","veryfast","-crf","20","-movflags","+faststart",
                     str(directory/"walk.mp4")],check=True)
 print(len(times),"samples,", (times[-1]-times[0])/1000, "seconds")
-
