@@ -24,10 +24,11 @@ func check(x,msg):
 		failed=true
 		get_tree().quit(1)
 
-func key(k):
+func key(k,letter=0):
 	var e=InputEventKey.new()
 	e.physical_keycode=k
 	e.keycode=k
+	e.unicode=letter
 	e.pressed=true
 	Input.parse_input_event(e)
 	await get_tree().process_frame
@@ -179,7 +180,7 @@ func click_recipe(station,item):
 	var recipes=g.Work.RECIPES[station]
 	for i in recipes.size():
 		if recipes[i][1]==item:
-			var buttons=g.ui.main.find_children("*","Button",true,false)
+			var buttons=g.ui.main.find_children("*","Button",true,false).filter(func(b): return b.get_parent()!=g.ui.heading)
 			if station=="saw":
 				var blade=g.ui.main.find_children("*","HSlider",true,false)[0]
 				for tick in 11:
@@ -268,12 +269,24 @@ func lifecycle():
 	await go("mila")
 	var t=g.ui.talk
 	check(t.composer.phrase.text=="","opener suppressed")
-	t.composer.prefix.grab_focus()
-	t.composer.prefix.text="Arb"
-	t.composer.update_matches("Arb")
+	await key(KEY_DOWN)
+	check(t.composer.prefix.has_focus(),"picker focus")
+	for ch in "Arb": await key(ch.to_upper().unicode_at(0),ch.unicode_at(0))
+	check(t.composer.prefix.text=="Arb","type after opening word picker")
 	await key(KEY_SPACE)
 	check(t.composer.phrase.text=="Arbeit","autocomplete")
+	await key(KEY_ESCAPE)
+	check(g.mode=="talk" and not t.composer.picker.visible,"close picker in place")
 	await shot("mila")
+	t.composer.phrase.text="a".repeat(279)
+	await key(KEY_DOWN)
+	for ch in "nein": await key(ch.to_upper().unicode_at(0),ch.unicode_at(0))
+	var before=t.serial
+	await key(KEY_ENTER)
+	check(t.serial==before and t.composer.phrase.text.length()==279 and t.composer.prefix.text=="nein" and t.composer.picker.visible,"overflow preserves both fields without a request")
+	t.composer.phrase.text="Ich sage"
+	await key(KEY_ESCAPE)
+	check(t.composer.phrase.text=="Ich sage nein","unconfirmed word stays literal")
 	t.composer.phrase.text="Test"
 	var old_time=g.s.d.minute
 	await key(KEY_F1)
@@ -333,5 +346,18 @@ func lifecycle():
 	g.new_game(1)
 	t.receive("old",response)
 	check(g.s.d.history.is_empty() and g.s.amount("flour")==0,"new stale")
+	check(g.goal().contains("Kurs"),"initial suggestion")
+	g.s.d.badges.append("leni")
+	check(g.goal().contains("ещё одного"),"one recommendation")
+	g.s.d.badges.append("mila")
+	check(g.goal().contains("аренду"),"two recommendations, insufficient rent")
+	g.s.d.coins=12
+	check(g.goal().contains("Отто") and not g.goal().contains("Kurs"),"ready to rent")
+	g.s.d.people.otto.node="date"
+	check(g.goal().contains("Продолжите"),"negotiation in progress")
+	# Stop the audio mix and let the scene detach before the headless driver exits.
+	g.queue_free()
+	await get_tree().process_frame
+	await pause(.2)
 	if not failed: print("PASS lifecycle")
 	get_tree().quit(int(failed))

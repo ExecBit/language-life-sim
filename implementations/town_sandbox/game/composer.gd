@@ -12,6 +12,10 @@ var matches: ItemList
 var help_button: Button
 var opener_key := 0
 var busy := false
+var picker := VBoxContainer.new()
+var toggle: Button
+var hint := Label.new()
+var submit_button: Button
 
 func set_busy(value: bool) -> void:
 	busy = value
@@ -29,18 +33,22 @@ func _ready() -> void:
 	phrase.placeholder_text = "Напишите реплику по-немецки…"
 	phrase.keep_editing_on_text_submit = true
 	phrase_row.add_child(phrase)
-	add_button(phrase_row,"Отправить · Enter",send)
-	add_button(phrase_row,"Очистить",clear)
+	phrase.clear_button_enabled=true
+	toggle=add_button(phrase_row,"Слова  ↓",toggle_picker)
+	toggle.tooltip_text="Поиск и добавление слов · ↓ или Ctrl+Tab"
+	submit_button=add_button(phrase_row,"Отправить   ↵",send)
+	submit_button.tooltip_text="Отправить реплику · Enter"
+	add_child(picker)
 	prefix = LineEdit.new()
 	prefix.max_length = 60
-	prefix.placeholder_text = "Найти слово в каталоге…"
+	prefix.placeholder_text = "Введите начало немецкого слова…"
 	prefix.keep_editing_on_text_submit = true
-	add_child(prefix)
+	picker.add_child(prefix)
 	matches = ItemList.new()
 	matches.custom_minimum_size.y = 62
 	matches.max_columns = 4
 	matches.same_column_width = true
-	add_child(matches)
+	picker.add_child(matches)
 	prefix.text_changed.connect(update_matches)
 	prefix.text_submitted.connect(func(_text): prefix_enter())
 	phrase.text_submitted.connect(func(_text): send())
@@ -48,12 +56,44 @@ func _ready() -> void:
 	for field in [phrase,prefix]:
 		field.focus_entered.connect(func(): focus_changed.emit())
 		field.focus_exited.connect(func(): focus_changed.emit.call_deferred())
-	var hint := Label.new()
 	hint.text = "↑ ↓   сменить строку      Tab   выбрать слово      Пробел   добавить из поиска"
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(hint)
+	hint.add_theme_color_override("font_color",Color("3b5f62"))
+	picker.add_child(hint)
 	update_matches("")
+	picker.hide()
+
+func start_typing(field:LineEdit):
+	field.grab_focus()
+	# Arrow-key focus navigation can leave a focused LineEdit out of edit
+	# mode. Characters typed immediately after Down must reach the field.
+	if field.editable and not field.is_editing(): field.edit()
+
+func show_picker():
+	picker.show()
+	toggle.text="Слова  ↑"
+	start_typing(prefix)
+	prefix.caret_column=prefix.text.length()
+
+func toggle_picker():
+	if not picker.visible:
+		show_picker()
+		return
+	if not prefix.text.is_empty():
+		# Typed words must never remain hidden or disappear from a request.
+		var draft=(phrase.text+" "+prefix.text).strip_edges()
+		if draft.length()>phrase.max_length:
+			hint.text="Реплика длиннее 280 знаков. Сократите её."
+			return
+		phrase.text=draft
+		prefix.clear()
+		update_matches("")
+	picker.hide()
+	toggle.text="Слова  ↓"
+	start_typing(phrase)
+	phrase.caret_column=phrase.text.length()
+	phrase.deselect()
 
 func add_button(row: Control, text: String, action: Callable) -> Button:
 	var button := Button.new()
@@ -67,15 +107,21 @@ func update_matches(value: String) -> void:
 	matches.clear()
 	for word in Vocabulary.suggestions(value): matches.add_item(word)
 	if matches.item_count > 0: matches.select(0)
+	hint.text="Tab   выбрать     ·     Пробел   добавить     ·     ↑   к реплике" if matches.item_count else "Совпадений нет. Измените начало слова или проверьте словарь F1."
 
 func choose_word() -> void:
 	if busy: return
 	var chosen := matches.get_selected_items()
 	if chosen.is_empty(): return
-	phrase.text = (phrase.text+" "+matches.get_item_text(chosen[0])).strip_edges()
+	var draft=(phrase.text+" "+matches.get_item_text(chosen[0])).strip_edges()
+	if draft.length()>phrase.max_length:
+		hint.text="Реплика длиннее 280 знаков. Сократите её."
+		return
+	phrase.text=draft
+	phrase.caret_column=draft.length()
 	prefix.clear()
 	update_matches("")
-	prefix.grab_focus()
+	start_typing(prefix)
 
 func prefix_enter() -> void:
 	send()
@@ -86,9 +132,14 @@ func send() -> void:
 	# replace it with the first autocomplete suggestion on Enter.
 	var text := (phrase.text+" "+prefix.text).strip_edges()
 	if text.is_empty(): return
+	if text.length()>phrase.max_length:
+		show_picker()
+		hint.text="Реплика длиннее 280 знаков. Сократите её."
+		return
 	phrase.text = text
 	prefix.clear()
 	update_matches("")
+	if picker.visible: toggle_picker()
 	submitted.emit(text)
 
 func suppress_opener(event: InputEvent) -> void:
@@ -111,6 +162,8 @@ func release() -> void:
 	prefix.release_focus()
 
 func clear() -> void:
+	picker.hide()
+	toggle.text="Слова  ↓"
 	phrase.clear()
 	prefix.clear()
 	update_matches("")
@@ -118,6 +171,10 @@ func clear() -> void:
 func route_key(event: InputEvent) -> bool:
 	if consume_opener(event): return true
 	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed: return false
+	if event.keycode==KEY_ESCAPE and picker.visible:
+		get_viewport().set_input_as_handled()
+		if not event.echo: toggle_picker()
+		return true
 	if event.keycode == KEY_F1 and (editing() or matches.has_focus()):
 		get_viewport().set_input_as_handled()
 		if not event.echo: help_requested.emit()
@@ -129,23 +186,23 @@ func route_key(event: InputEvent) -> bool:
 	if event.keycode == KEY_TAB and event.ctrl_pressed and (editing() or matches.has_focus()):
 		get_viewport().set_input_as_handled()
 		if not event.echo:
-			if phrase.has_focus(): prefix.grab_focus()
+			if phrase.has_focus(): show_picker()
 			else:
-				phrase.grab_focus()
+				start_typing(phrase)
 				phrase.caret_column = phrase.text.length()
 				phrase.deselect()
 		return true
 	if event.keycode == KEY_DOWN and phrase.has_focus():
-		prefix.grab_focus()
+		show_picker()
 		get_viewport().set_input_as_handled()
 		return true
 	if event.keycode == KEY_UP and prefix.has_focus():
-		phrase.grab_focus()
+		start_typing(phrase)
 		phrase.caret_column = phrase.text.length()
 		phrase.deselect()
 		get_viewport().set_input_as_handled()
 		return true
-	if event.keycode == KEY_TAB and (editing() or matches.has_focus()):
+	if event.keycode == KEY_TAB and picker.visible and (editing() or matches.has_focus()):
 		get_viewport().set_input_as_handled()
 		if not event.echo and matches.item_count > 0:
 			var selected := matches.get_selected_items()
@@ -153,7 +210,7 @@ func route_key(event: InputEvent) -> bool:
 			index = posmod(index + (-1 if event.shift_pressed else 1), matches.item_count)
 			matches.select(index)
 			matches.ensure_current_is_visible()
-			prefix.grab_focus()
+			start_typing(prefix)
 		return true
 	if event.keycode == KEY_SPACE and (prefix.has_focus() or matches.has_focus()):
 		get_viewport().set_input_as_handled()

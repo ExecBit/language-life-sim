@@ -2,30 +2,42 @@ extends "streets.gd"
 const SPOTS=Atlas.PLACES
 const Wardrobe=preload("wardrobe.gd")
 const PROFILES=Wardrobe.PROFILES
-const PEOPLE={"leni":[12,-26],"ida":[-12,-26],"mila":[28,-26],"tom":[29,-4],
-	"nika":[12,-4],"pia":[-27,10],"ben":[19,26],"otto":[-12,11]}
+# Receiving positions in world metres. Paths are in the local frame of each room.
+const PEOPLE={"leni":[12,-26.44],"ida":[-13.06,-26.68],"mila":[28.48,-26.34],"tom":[29.42,-4.23],
+	"nika":[11.79,-4.38],"pia":[-26.63,9.52],"ben":[19,26],"otto":[-12.14,10.36]}
 const PATHS={
-	"ida":[[.74,-3.22],[-1.73,-3.22]],"tom":[[-1.36,-2.98],[1.68,-2.88]],"leni":[[-.86,-2.56],[.84,-2.61]],
-	"mila":[[-1.22,-3.15],[1.15,-3.08]],"pia":[[.71,-2.61],[-1.69,.55]],"nika":[[1.7,-2.61],[-.71,-2.63]],
-	"ben":[[1.87,.14],[-1.36,2.51]],"otto":[[1.17,-.87],[-1.16,-.87]]
+	"ida":[[1.9,-2.97],[-.65,-2.91]],"tom":[[-1.28,-2.77],[1.39,-2.76]],
+	"mila":[[-1.76,-2.98],[1.27,-2.74]],"leni":[[-1.31,-2.47],[1.24,-2.46]],
+	"nika":[[1.56,-2.5],[-1.12,-2.5]],"pia":[[-1.71,-2.4],[.88,-2.49]],
+	"ben":[[1.74,.22],[-1.59,1.4]],"otto":[[-1.54,-1.37],[1.48,-1.36]]
 }
 const MOTIONS=Wardrobe.MOTIONS
 const ACTIONS=Wardrobe.ACTIONS
 var habits={}
 var ready_time=0.
+func contact(actor):
+	var shadow=ground_shadow(actor,Vector2(1.09,.64),true)
+	shadow.position.y=.008
+
 func people():
 	loc(0,0,0)
 	for id in PEOPLE:
 		var at=PEOPLE[id]
 		var spec=Book.PEOPLE[id]
-		var body=solid(at[0],.93,at[1],.74,1.86,.71,id)
+
 		var actor=Avatar.new()
+		actor.role=id
 		actor.avatar_path=PROFILES.get(spec[7],"res://implementations/town_sandbox/local_models/"+spec[7]+".vrm")
-		actor.position=Vector3(at[0],.04,at[1])
+		var floor_level=.04 if id=="ben" else (.056 if id in ["ida","otto"] else .039)
+		actor.position=Vector3(at[0],floor_level,at[1])
 		actor.rotation.y=PI if id!="tom" else PI*.5
 		habits[id]={"stop":0,"time":rng.randf_range(3.,11.),"working":true,"move":false,"acted":false}
 		add_child(actor)
 
+		actor.fit_stature(Wardrobe.EYES[id])
+		var height=actor.standing_height
+		var body=solid(at[0],actor.position.y+height*.5,at[1],.74,height,.71,id)
+		contact(actor)
 		actors[id]=actor
 		var tag=Node3D.new()
 		add_child(tag)
@@ -92,7 +104,7 @@ func refresh(s):
 	for glow in lamps: glow.visible=day<.64
 	env.fog_light_color=Color("657e98").lerp(Color("fceacf"),day)
 	finish(0,"ffffff").set_shader_parameter("evening",1.-day)
-	sun.light_energy=.47*day
+	sun.light_energy=.41*day
 	sun.light_color=Color("ffb682").lerp(Color("fff3db"),day)
 	env.ambient_light_energy=.34+.17*day
 	env.background_energy_multiplier=.13+.87*day
@@ -106,21 +118,30 @@ func focus(eye,dt=0.):
 	for id in actors:
 		var a=actors[id]
 		var distance=a.position.distance_to(eye)
-		a.visible=distance<24
+		a.visible=distance<25
 		var habit=habits[id]
-		a.process_mode=PROCESS_MODE_INHERIT if distance<15 or ready_time<.45 else PROCESS_MODE_DISABLED
-		if dt<=0 or distance>=15: continue
-		var m=Vector3(PEOPLE[id][0],.04,PEOPLE[id][1])
+		a.process_mode=PROCESS_MODE_INHERIT if distance<18 or ready_time<.45 else PROCESS_MODE_DISABLED
+		if dt<=0 or distance>=18: continue
+		var m=Vector3(PEOPLE[id][0],a.position.y,PEOPLE[id][1])
 		var rot=Atlas.frame(Atlas.FACES[id]).basis if id!="ben" else Basis.IDENTITY
+		# A customer in front of the counter must be able to reach the worker
+		# even when the last animation took them to the shelves at the back.
+		var local=rot.inverse()*(eye-m)
+		var serving=id!="ben" and habit.working and local.z>.15 and local.z<3.6 and absf(local.x)<1.65
+		if serving:
+			habit.stop=0
+			habit.move=(a.position-m).length()>.05
+			habit.time=3.2
+			habit.acted=false
 		var stops=PATHS[id]
 		var pt=stops[0 if habit.stop==1 else 1]
 		var goal=m if habit.stop%2==0 else m+rot*Vector3(pt[0],0,pt[1])
 		var dir=goal-a.position
-		var close=distance<3.56
+		var close=habit.working and (not habit.move if serving else distance<2.74)
 		if close:
 			dir=eye-a.position
 		elif not habit.move:
-			dir=rot*(Vector3.BACK if habit.stop%2==0 else Vector3(signf(pt[0]),0,signf(pt[1])*.66))
+			dir=rot*(Vector3.BACK if habit.stop%2==0 else Vector3(0,0,-1) if id!="ben" else Vector3.RIGHT)
 		var angle=atan2(-dir.x,-dir.z)
 		a.rotation.y=rotate_toward(a.rotation.y,angle,dt*4.25)
 		if close:
@@ -135,12 +156,13 @@ func focus(eye,dt=0.):
 			elif absf(angle_difference(a.rotation.y,angle))<.32:
 				if a.active_animation_id!="stride": a.play_motion("stride",MOTIONS+"Locomotion/walk_forward.fbx")
 				a.position=a.position.move_toward(goal,dt*a.pace)
-				targets[id].position=a.position+Vector3.UP*.89
+				targets[id].position=a.position+Vector3.UP*a.standing_height*.5
 		else:
 			habit.time-=dt
 			if habit.time<2.8 and not habit.acted:
 				habit.acted=true
-				var act=ACTIONS[id] if habit.working and habit.stop%2 else "Locomotion/idle_looking_around"
+				var act="Locomotion/idle_looking_around"
+				if habit.working and (habit.stop%2 or id in ["leni","mila","nika","tom"]): act=ACTIONS[id]
 				a.play_motion(act.get_file(),MOTIONS+act+".fbx")
 			if habit.time<0:
 				habit.stop=(habit.stop+1)%4
@@ -187,22 +209,23 @@ func furnish():
 		for k in [-1,1]:
 			solid(k*w*.5,1.8,0,.32,3.6,d)
 			solid(k*(w*.25+.56),1.8,d*.5,w*.5-1.12,3.6,.41)
-			item("lantern",k*1.16,2.1,d*.5+.42,-.39)
+			item("lantern",k*1.16,1.835,d*.5+.42,-.36)
 		solid(0,1.8,-d*.5,w,3.6,.32)
-		solid(0,4.52,0,w,2,d)
-		label(v[5],0,3.04,d*.5+.515,.0059).outline_size=0
+		solid(0,4.073,0,w,2,d)
+		label(v[5],0,2.644,d*.5+.515,.00535).outline_size=0
 		pave(0,.036,0,w,d,"e2b982" if id in ["home","work","school","office"] else "ead19d",2 if id in ["home","work","school","office"] else 3)
-		post(INK,0,3.18,0,.025,.7)
-		post(GOLD,0,2.87,0,.64,.105)
-		orb("ffe2a1",0,2.84,0,.47,.29,.47)
+		post(INK,0,2.778,0,.025,.62)
+		post(GOLD,0,2.49,0,.54,.088)
+		orb("ffe2a1",0,2.45,0,.405,.26,.405)
 		var lamp=OmniLight3D.new()
-		lamp.position=basis_local*Vector3(0,2.65,.83)
+		lamp.position=basis_local*Vector3(0,2.34,.83)
 		lamp.omni_range=7
 		lamp.omni_attenuation=1.28
-		lamp.light_energy=.36
+		lamp.light_energy=.32
 		lamp.light_color=Color("ffdbad")
 		add_child(lamp)
 		rooms(id,w,d)
+		workplace(id)
 		flush()
 	for key in Atlas.HALLS:
 		var spec=Atlas.HALLS[key]
@@ -229,10 +252,10 @@ func rooms(id,w,d):
 		solid(side*(w*.5-.86),.56,d*.5-.84,.66,1.12,.66)
 	match id:
 		"school":
-			label("Guten Morgen!   •   9 Uhr",0,2.47,-4.615,.0045).outline_size=0
-			label("ich bin      du bist      wir sind",0,1.83,-4.61,.0035).outline_size=0
+			label("Guten Morgen!   •   9 Uhr",0,2.13,-4.615,.0045).outline_size=0
+			label("ich bin      du bist      wir sind",0,1.58,-4.61,.0035).outline_size=0
 			for i in range(-2,3):
-				piece(TRIM,.14*i,1.13,-4.615,.081,.017,.024)
+				piece(TRIM,.14*i,.991,-4.615,.081,.017,.024)
 			for k in [-1,1]:
 				item("bookcaseopen",k*4.68,.04,back,-2.36)
 				solid(k*4.68,1,back,1.78,2,.75)
@@ -242,10 +265,10 @@ func rooms(id,w,d):
 						piece([INK,WOOD,GREEN,GOLD,RED][rng.randi_range(0,4)],k*4.68+(col-4.5)*.11,.16+row*.568+height*.5,back,.097,height,.26)
 				for z in [-1.6,1.21]:
 					var h=item("desk",k*4.29,.04,z,-.75,180).y+.04
-					item("books",k*4.37,h,z,.34,15*k)
+					item("books",k*4.37,h,z,.237,15*k)
 					item("chair",k*4.26,.04,z+.79,-1.01,180)
 					solid(k*4.29,.44,z+.32,1.85,.89,1.73)
-			item("rugrectangle",0,.05,.62,3.36)
+			item("rugrectangle",0,.04,.62,3.36)
 		"home":
 			item("loungesofa",2.77,.04,1.56,2.52,-90)
 			solid(2.77,.49,1.56,1,1,2.42)
@@ -261,20 +284,20 @@ func rooms(id,w,d):
 			for i in range(-1,2):
 				var top=item("kitchencabinet" if i or id=="shop" else "kitchensink",i*1.34,.04,back,1.34).y+.04
 				if id=="bakery":
-					item("kitchencabinetupper",i*1.34,2,back-.08,1.34)
+					item("kitchencabinetupper",i*1.34,1.66,back-.08,1.34)
 					if i: item("loaf-round",i*1.34,top,back,.53)
 				elif id=="cafe":
 					if i: item("cake" if i>0 else "pie",i*1.34,top,back,.65)
-					piece(INK,i*1.34,2.38,back-.08,1.31,1.04,.12)
+					piece(INK,i*1.34,2.18,back-.08,1.31,.91,.12)
 					var offer=preload("../data/work.gd").CAFE[i+1]
-					label(offer[0],i*1.34,2.49,back,.0033)
-					label(str(offer[1])+" €",i*1.34,2.11,back,.0038)
+					label(offer[0],i*1.34,2.31,back,.0033)
+					label(str(offer[1])+" €",i*1.34,1.995,back,.0035)
 				else:
 					for j in 3:
-						var shelf=top+j*.64
+						var shelf=top+j*.5
 						if j: piece(OAK,i*1.34,shelf-.046,back,1.34,.092,.66)
 						for k in range(-1,2):
-							item(["bag","honey","apple","loaf","pear"][j+i+1],i*1.34+k*.4,shelf,back,.312)
+							item(["bag","honey","apple","loaf","pear"][j+i+1],i*1.34+k*.4,shelf,back,.235)
 			solid(0,.52,back,4,1,.97)
 			for k in [-1,1]:
 				if id=="cafe":
@@ -286,19 +309,25 @@ func rooms(id,w,d):
 					item("barrel",k*3.94,.04,-.31,-.85)
 		"office":
 			for k in [-1,1]:
-				item("bookcaseopen",k*2.9,.04,back,-2.52)
+				item("bookcaseopen",k*2.9,.04,back,-2.25)
+				for row in 4:
+					for j in 7:
+						var height=.27+.038*posmod(j*23+row,4)
+						piece([INK,RED,OAK,GREEN][posmod(j+row,4)],k*2.9+(j-3)*.125,.137+row*.54+height*.5,back,.115,height,.23)
+				solid(k*2.9,1.08,back,1.54,2.16,.54)
 				item("loungechair",k*3.03,.04,1.1,1.3,-90*k)
-			item("rugrectangle",0,.05,.2,3.88)
+			item("rugrectangle",0,.04,.2,3.88)
 			item("coatrackstanding",-3.63,.04,-.75,-1.91)
-			var h=item("desk",0,.04,-1.91,-.9).y+.04
-			item("books",-.52,h,-1.91,.54,18)
-			item("mug",0,h,-1.91,.22)
-			item("boat-sail-a",.43,h,-1.97,.65,56)
-			solid(0,.47,-1.91,2,.91,1)
+			var h=item("desk",0,.04,.12,-.9).y+.04
+			item("books",-.52,h,.12,.281,18)
+			item("mug",-.2,h,.17,.16)
+			item("boat-sail-a",.51,h,.05,.38,56)
+			solid(0,.43,.12,1.68,.86,.92)
 		"garden":
 			for j in 8:
 				var h=item("hedge",j*1.29-4.5,.04,back,1.32).y+.04
-				item("flower-purplea",j*1.29-4.5,h,back,-.42)
+				for k in [-1,0,1]:
+					item(["flower-reda","flower-yellowb","flower-purplea"][posmod(j+k,3)],j*1.29-4.5+k*.37,h-.05,back,-(.34+.14*cos(j*2+k)))
 			solid(0,.49,back,10.43,.98,1.)
 			for k in [-1,1]:
 				item("pottedplant",k*5.61,.04,1.85,-2.14)
@@ -316,13 +345,77 @@ func rooms(id,w,d):
 			item("cart-high",4.56,.04,.67,2.27,32)
 			solid(4.56,.55,.67,1.72,1.12,1.81)
 
+func hammer(x,y,z):
+	# A hammer laid on the stack, with the head supported by the boards.
+	var extent=item("tool-hammer",x,y,z,-.39)
+	var handle=get_child(-1)
+	var flat=Basis(Vector3.UP,.09)*Basis(Vector3.RIGHT,PI*.5)*Basis(Vector3.BACK,PI*.5)
+	handle.transform=basis_local*Transform3D(flat.scaled_local(handle.scale),Vector3(x+extent.y*.5,y+extent.z*.5,z-.018))
+
+func workplace(id):
+	# Leave the walk-up apron, workstations and both sides of the counter clear.
+	if id in ["home","office"]: return
+	if id=="school":
+		item("pottedplant",-2.85,.04,-3.94,-1.55)
+		item("chair",1.24,.04,-3.77,-1.01,15)
+		return
+	if id=="work":
+		var h=item("table",-.33,.04,.37,1.42).y+.04
+		solid(-.33,.44,.37,1.42,.88,.76)
+		for j in 3: piece(OAK,-.37,h+.028+j*.054,.38,1.08,.052,.25)
+		hammer(-.24,h+.162,.37)
+		return
+	if id=="garden":
+		var h=item("table",.41,.04,.41,1.55).y+.04
+		solid(.41,.44,.41,1.55,.88,.82)
+		for i in 3:
+			var x=.74+i*.154
+			post("c46b48",x,h+.07,.4,.15,.14)
+			post("ed9064",x,h+.136,.4,.171,.035)
+			item(["flower-yellowb","flower-purplea","flower-reda"][i],x,h+.146,.4,-.23,i*62)
+		item("cutting-board",.31,h,.45,.51,9)
+		item("grass-leafs",-.094,h,.52,.32)
+		return
+	var wood="a26243" if id=="bakery" else "416e67" if id=="shop" else "a4533f"
+	var width=1.94 if id!="cafe" else 1.69
+	solid(0,.48,.36,width,.96,.62)
+	piece(WOOD,0,.49,.36,width,.85,.58)
+	piece(wood,0,.48,.66,width-.08,.77,.038)
+	for j in range(-4,5): piece(wood,j*(width-.23)/9,.485,.692,(width-.29)/9,.64,.035)
+	piece("6c4838",0,.911,.36,width+.12,.057,.69)
+	piece("ecb876",0,.951,.36,width+.12,.03,.69)
+	piece(GOLD,0,.773,.713,width-.14,.018,.02)
+	piece(GOLD,0,.183,.713,width-.14,.018,.02)
+	var shadow=ground_shadow(self,Vector2(width+.8,1.35))
+	shadow.transform=basis_local*Transform3D(Basis.IDENTITY,Vector3(0,.045,.36))
+	match id:
+		"bakery":
+			item("cutting-board",-.13,.966,.39,.66,9)
+			item("loaf",-.24,1.004,.38,.274,16)
+			item("plate-dinner",.61,.966,.4,.4)
+			for i in [-1,1]: item("croissant",.61+i*.078,1.003,.39,.19,80)
+			item("bag",-.71,.966,.37,-.236,-11)
+		"shop":
+			item("books",.616,.966,.31,.245,9)
+			item("apple",-.7,.966,.45,.13)
+			item("pear",-.54,.966,.37,.145)
+			item("honey",.22,.966,.36,.15)
+			piece(TRIM,-.14,.97,.37,.34,.007,.255,"box",Vector3(0,.25,0))
+		"cafe":
+			item("plate-dinner",-.49,.966,.34,.43)
+			item("pie",-.49,1.002,.34,.34)
+			for i in 2: item("cup-coffee",.24+i*.23,.966,.39,.19,34+i*25)
+			piece(TRIM,-.07,.971,.29,.26,.009,.32)
+
 func station(key,x,z):
 	var rot=0
 	var dims
 	match key:
-		"store": dims=item("chest",x,.04,z,1.3)
-		"bed": dims=item("bedsingle",x,.04,z,2.21)
-		"rest","bench": dims=item("benchcushion",x,.04,z,1.85,90)
+		"store": dims=item("chest",x,.04,z,-.69)
+		"bed": dims=item("bedsingle",x,.04,z,2.04)
+		"rest","bench":
+			rot=90
+			dims=item("benchcushion",x,.04,z,-.85,rot)
 		"decor":
 			dims=item("sidetabledrawers",x,.04,z,-.8,90)
 			item("flower-reda",x,.84,z,-.49,0,decoration)
@@ -342,14 +435,14 @@ func station(key,x,z):
 			var y=.04+dims.y
 			match key:
 				"lessons":
-					item("books",x-.51,y,z,.38,23)
+					item("books",x-.51,y,z,.25,23)
 					item("lamproundtable",x+.5,y,z,-.6)
 					piece(TRIM,x,y+.015,z,.38,.024,.35)
 					piece(INK,x,y+.14,z+.37,.84,.26,.049)
 					label("Kurs",x,y+.14,z+.402,.003)
 				"wood","saw","join":
 					for i in 3: piece(OAK,x,y+.044+i*.09,z,.44 if rot else 1.51,.086,1.51 if rot else .44)
-					if key=="join": item("tool-hammer",x,y+.27,z,-.48,15)
+					if key=="join": hammer(x,y+.27,z)
 					if key=="saw":
 						# Upright backsaw in a guide, a brass spine, tooth line and grip.
 						piece("b7c8c8",x-.06,y+.415,z,.85,.21,.023)
@@ -365,7 +458,7 @@ func station(key,x,z):
 					for i in [-1,0,1]: item("bag",x,y,z+i*.47,-.54)
 				"mix":
 					item("cutting-board",x,y,z,.695)
-					item("bowl",x,y+.035,z,.53)
+					item("bowl",x,y+.035,z,.356)
 					item("egg",x-.52,y,z,-.12)
 					item("cooking-spoon",x+.42,y,z,.45,35)
 				"stem_r","stem_t","bind":
@@ -373,10 +466,10 @@ func station(key,x,z):
 						item("flower-reda" if key=="stem_r" else "flower-yellowb",x if rot else x+j*.29,y,z+j*.31 if rot else z,-.47)
 				"coffee":
 					item("kitchencoffeemachine",x+.36,y,z,-.69)
-					item("cup-coffee",x-.32,y,z,.31)
-					item("croissant",x-.66,y,z,.28)
+					item("cup-coffee",x-.32,y,z,.192)
+					item("croissant",x-.66,y,z,.195)
 				"shelf":
-					for i in 4: item(["apple","honey","cheese","pear"][i],x-.56+i*.37,y,z,.28)
+					for i in 4: item(["apple","honey","cheese","pear"][i],x-.56+i*.37,y,z,.173)
 	if rot: dims=Vector3(dims.z,dims.y,dims.x)
-	var h=maxf(1.05,dims.y+.25)
-	solid(x,h*.5,z,maxf(dims.x,1),h,maxf(dims.z,1),key)
+	var h=maxf(.76,dims.y+.12)
+	solid(x,h*.5,z,maxf(dims.x,.78),h,maxf(dims.z,.78),key)

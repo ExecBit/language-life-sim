@@ -22,9 +22,34 @@ var expression_presets := {"angry":"morph_1", "fun":"morph_2", "joy":"morph_3", 
 var expression_from: Dictionary = {}
 var expression_target: Dictionary = {}
 var pace := 1.36
+var short_stride := false
 var blink := 13
 var blink_due := randf_range(1.0,4.0)
 var expression_tween := 1.0
+
+# Calibrate the rig, not its hair, ears or headwear. Measurements in metres.
+var eye_height:=1.57
+var role:=""
+var standing_height:=1.73
+
+func fit_stature(target:float):
+	var eye=target_skeleton.find_bone("J_Adj_L_FaceEye")
+	var head=SemanticResolver.find(target_skeleton,SemanticResolver.HEAD)
+	var joint=eye if eye>=0 else head
+	if joint<0: return
+	var y=to_local(target_skeleton.to_global(target_skeleton.get_bone_global_rest(joint).origin)).y
+	if eye<0: y+=.065
+	if y<.1: return
+	var ratio=target/y
+	eye_height=target
+	standing_height=target+.155
+	scale=Vector3.ONE*ratio
+	# Match the contact phase of the walk clip on the fitted leg length.
+	var hips=SemanticResolver.find(target_skeleton,SemanticResolver.HIPS)
+	var foot=SemanticResolver.find(target_skeleton,SemanticResolver.LEFT_FOOT)
+	if hips>=0 and foot>=0:
+		var leg=target_skeleton.get_bone_global_rest(hips).origin.y-target_skeleton.get_bone_global_rest(foot).origin.y
+		pace=leg*ratio*(1.05 if short_stride else 1.35)
 
 func _ready() -> void:
 	var driver := RIG_SCENE.instantiate()
@@ -51,7 +76,7 @@ func _ready() -> void:
 			avatar.add_child(springs)
 			springs.skeleton = springs.get_path_to(target_skeleton)
 	var secondary=avatar.get_node_or_null("VRMSpringBoneController")
-	if secondary and avatar_path_in_use.get_file() in COATS:
+	if secondary and avatar_path_in_use.get_file() in HEM_PROFILES:
 		# Older sample skirts swing through the knees in a fast turn. Follow
 		# the legs via the rig instead, preserving the original hair chains.
 		var keep=secondary.spring_bones.duplicate()
@@ -73,20 +98,15 @@ func _ready() -> void:
 		41:
 			expression_presets={"angry":"morph_0","joy":"morph_2","sorrow":"morph_3","fun":"morph_1"}
 			blink=12
-	var tint=COATS.get(avatar_path_in_use.get_file(),"")
-	if tint!="":
-		for m in face_meshes:
-			for i in m.mesh.get_surface_count():
-				var material=m.get_active_material(i)
-				if not material or "Tops" not in material.resource_name: continue
-				var cloth=material.duplicate()
-				if cloth is StandardMaterial3D: cloth.albedo_color=Color(tint)
-				elif cloth is ShaderMaterial:
-					for param in cloth.shader.get_shader_uniform_list():
-						if param.name in ["lit_color","albedo_color","_Color","color","base_color"]:
-							cloth.set_shader_parameter(param.name,Color(tint))
-				m.set_surface_override_material(i,cloth)
-	if expression_channels.size()==41: pace=1.04
+	for m in face_meshes:
+		if not m.mesh: continue
+		if m.skin and m.mesh.get_blend_shape_count()==0 and avatar_path_in_use==avatar_path:
+			tailor(m)
+		for i in m.mesh.get_surface_count():
+			var source=m.get_active_material(i)
+			if source is StandardMaterial3D and source.albedo_texture:
+				dress(m,i,source)
+	short_stride=expression_channels.size()==41
 	var modifier := MirrorRetarget.new()
 	modifier.name = "TownRetarget"
 	modifier.follow_hem=expression_channels.size()==41
@@ -107,7 +127,8 @@ func _ready() -> void:
 		if animation.track_get_type(track) != Animation.TYPE_ROTATION_3D: continue
 		var target_bone := str(animation.track_get_path(track).get_subname(0))
 		if target_bone not in ["J_Bip_L_UpperArm", "J_Bip_R_UpperArm"]: continue
-		var angle := deg_to_rad(18.0 if target_bone == "J_Bip_L_UpperArm" else -18.0)
+		var clearance_angle=18.0 if avatar_path_in_use.get_file() in ["HairSample_Female.vrm","Victoria_Rubin.vrm"] else 10.0
+		var angle := deg_to_rad(clearance_angle if target_bone == "J_Bip_L_UpperArm" else -clearance_angle)
 		var clearance := Quaternion(Vector3(0, 0, 1), angle)
 		for key in animation.track_get_key_count(track):
 			var rotation: Quaternion = animation.track_get_key_value(track, key)
@@ -197,7 +218,7 @@ func play_motion(clip: String, path: String) -> void:
 						animation.track_set_key_value(i,key,stance.slerp(animation.track_get_key_value(i,key),.39))
 		if clip=="stride":
 			for i in animation.get_track_count():
-				if animation.track_get_type(i)==Animation.TYPE_ROTATION_3D and pace<1.2:
+				if animation.track_get_type(i)==Animation.TYPE_ROTATION_3D and short_stride:
 					var bone_name=str(animation.track_get_path(i).get_subname(0))
 					if bone_name.ends_with("_UpperLeg") or bone_name.ends_with("_LowerLeg"):
 						var rest=rig_skeleton.get_bone_rest(rig_skeleton.find_bone(bone_name)).basis.get_rotation_quaternion()
@@ -214,4 +235,66 @@ func play_motion(clip: String, path: String) -> void:
 	active_animation_id = clip
 	animation_player.play("motion/" + clip, 0.25)
 
-const COATS={"HairSample_Female.vrm":"ffca91","HairSample_Male.vrm":"af8061","Victoria_Rubin.vrm":"86dcb6","Sendagaya_Shino.vrm":"ffb3a5","Sakurada_Fumiriya.vrm":"b9e8ff"}
+const RESIDENT_SHADER=preload("resident.gdshader")
+const HEM_PROFILES=["HairSample_Female.vrm","HairSample_Male.vrm","Victoria_Rubin.vrm","Sendagaya_Shino.vrm","Sakurada_Fumiriya.vrm"]
+const THREAD={"leni":"d58c49","tom":"995f40","mila":"4d9676","otto":"48798c",
+	"pia":"ba5650","nika":"417c78","ida":"d0b782","ben":"38667c"}
+
+# Rest-space coordinates are an attribute on the instance, so the designs stay
+# stitched to the garment through bending, walking and gestures. No asset writes.
+const APRONS={"leni":"ffebc4","mila":"285540","tom":"713f27","nika":"ad5833","pia":"f1ddba"}
+func tailor(m:MeshInstance3D):
+	var source=m.mesh
+	var eligible=false
+	for i in source.get_surface_count():
+		var mat=m.get_active_material(i)
+		if mat and ("_CLOTH" in mat.resource_name or ("_Body" in mat.resource_name and role=="nika")):
+			eligible=true
+	if not eligible: return
+	var eye=target_skeleton.find_bone("J_Adj_L_FaceEye")
+	if eye<0: return
+	var h=target_skeleton.get_bone_global_rest(eye).origin.y
+	if h<=0: return
+	var fitted=ArrayMesh.new()
+	for i in source.get_surface_count():
+		var arrays=source.surface_get_arrays(i)
+		var pattern=PackedFloat32Array()
+		for v in arrays[Mesh.ARRAY_VERTEX]:
+			pattern.append(v.x/h)
+			pattern.append(v.y/h)
+			pattern.append(v.z/h)
+		arrays[Mesh.ARRAY_CUSTOM0]=pattern
+		var flags=(Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (source.surface_get_format(i)&Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		fitted.add_surface_from_arrays(source.surface_get_primitive_type(i),arrays,[],{},flags)
+		fitted.surface_set_material(i,source.surface_get_material(i))
+	m.mesh=fitted
+	m.set_meta("tailored",true)
+
+func dress(m:MeshInstance3D,index:int,source:StandardMaterial3D):
+	var key=source.resource_name
+	# Eyelids, brows and iris decals need the original alpha and depth order.
+	if source.transparency in [BaseMaterial3D.TRANSPARENCY_ALPHA,BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS] or "_EYE" in key or "_FACE" in key:
+		var decal=source.duplicate() as StandardMaterial3D
+		decal.shading_mode=BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		decal.roughness=1.
+		decal.metallic_specular=0.
+		m.set_surface_override_material(index,decal)
+		return
+	var surface=ShaderMaterial.new()
+	surface.shader=RESIDENT_SHADER
+	surface.set_shader_parameter("fabric",source.albedo_texture)
+	surface.set_shader_parameter("base",source.albedo_color)
+	surface.set_shader_parameter("cutoff",source.alpha_scissor_threshold if source.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED else 0.)
+	surface.set_shader_parameter("hair","_HAIR" in key)
+	surface.set_shader_parameter("skin","_SKIN" in key)
+	if m.has_meta("tailored") and ("_CLOTH" in key or (role=="nika" and "_Body" in key)):
+		surface.set_shader_parameter("outfit",["","leni","mila","tom","nika","pia","ben","otto","ida"].find(role))
+		surface.set_shader_parameter("apron",Color(APRONS.get(role,"ffdb8d")))
+	if "_CLOTH" in key:
+		# Some older VRMs combine an entire outfit into the shoe material.
+		var one_piece=key.begins_with("N00_")
+		var primary="_Tops_" in key or one_piece
+		var pigment=THREAD.get(role,"547886") if primary else "423939"
+		surface.set_shader_parameter("dye",Color(pigment))
+		surface.set_shader_parameter("recolor",(.64 if one_piece else .79) if primary else .3)
+	m.set_surface_override_material(index,surface)

@@ -185,11 +185,29 @@ func lamp(x,z):
 	add_child(bulb)
 	lamps.append(bulb)
 
+func canopy(h,seed_number):
+	# A branching trunk and light-facing clusters, batched with the planters.
+	var ochre=posmod(seed_number,4)==1
+	var colors=["9c4a31","d67530","efa542","ffd477"] if ochre else ["315d48","4b844d","77a65a","acc967"]
+	post("634532",0,h*.36,0,.32,h*.72)
+	for j in 6:
+		var theta=seed_number+j*2.4
+		var r=.82+.2*sin(j*6.7+seed_number)
+		var x=cos(theta)*r
+		var z=sin(theta)*r
+		var lift=j*.116
+		piece("664333",x*.43,h*.548+lift*.51,z*.43,.14,1.66,.14,"pole",Vector3(z*.61,0,-x*.61))
+		orb(colors[0],x,h*.686+lift,z,1.61,1.32,1.54)
+		orb(colors[1],x*1.03,h*.72+lift,z*.95,1.73,1.42,1.67)
+		orb(colors[2],x*.93,h*.789+lift,z*.97,1.45,1.29,1.51)
+		orb(colors[3],x*.79,h*.872+lift,z*.72,.87,.8,1.14)
+	orb(colors[2],0,h*.87,0,2.1,1.61,2.05)
+	orb(colors[3],.09,h*.97,-.16,1.48,1.21,1.46)
+
 func linden():
-	for pt in [[-33,-20],[-20,-18.96],[-29,-11.8],[-8,-11.4],[-6,-19.13],[-37,1],[-25,-1],[-18,4],[-31,3.05],[-19.4,12],[-37,15],
-			[7,-19.21],[19,-22],[34,-16],[7,2],[20,12],[32,5],[36,20],[-36,22],[-10,23],[10,24]]:
+	for pt in Atlas.TREES:
 		loc(pt[0],0,pt[1])
-		item(["tree-oak","tree-detailed-fall","tree-detailed"][posmod(pt[0],3)],0,.02,0,-rng.randf_range(5.54,6.41),pt[0]*35)
+		canopy(rng.randf_range(4.72,5.86),int(pt[0]+pt[1]*3))
 		solid(0,1,0,1.54,2,1.54)
 		post("af7856",0,.126,0,1.93,.246)
 		post("674d3d",0,.237,0,1.73,.062)

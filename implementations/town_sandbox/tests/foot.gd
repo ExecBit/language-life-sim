@@ -19,6 +19,7 @@ func run(game):
 	await shot("title")
 	await click("Новая игра")
 	await delay(.55)
+	check(g.mode=="walk","new game")
 	if "movie" in args: RenderingServer.frame_post_draw.connect(record)
 	if "perf" in args:
 		last_frame=Time.get_ticks_usec()
@@ -330,7 +331,13 @@ func interact(id,k=KEY_E):
 	var body=g.map.targets[id]
 	var pt=body.global_position
 	if actor:
-		for attempt in 3:
+		# Aim from the customer side. Wait for a busy worker to walk over,
+		# never steer through a counter towards the back of the room.
+		if id in ENTRANCE:
+			for tick in 32:
+				await face(body.global_position+Vector3.UP*.34)
+				if g.aim()==id: break
+		else:
 			pt=body.global_position
 			if pt.distance_to(g.p.camera.global_position)>2.65:
 				var offset=g.p.position-pt
@@ -339,7 +346,6 @@ func interact(id,k=KEY_E):
 				await walk(approach_point.x,approach_point.z)
 				side="resident"
 			await face(body.global_position+Vector3.UP*.34)
-			if g.aim()==id: break
 	else:
 		await face(pt)
 	if g.aim()!=id:
@@ -462,7 +468,7 @@ func craft(item,qty):
 				await interact("saw")
 				await shot("saw")
 				for tick in 10:
-					var cut=g.ui.main.find_children("*","Button",true,false)[0]
+					var cut=g.ui.main.find_children("*","Button",true,false).filter(func(b): return b.text=="Сделать распил")[0]
 					if not cut.disabled: break
 					await key(KEY_RIGHT)
 				await click("Сделать распил")
@@ -532,6 +538,9 @@ func journey():
 		await order("tom",false)
 	await key(KEY_TAB)
 	await shot("journal")
+	await click("Дела")
+	await shot("contracts")
+	check(g.s.d.badges.size()>=2 and g.goal().contains("Отто") and not g.goal().contains("урока"),"next goal after two deliveries")
 	await key(KEY_ESCAPE)
 	await visit("otto")
 	await interact("otto")
@@ -598,11 +607,23 @@ func screens():
 	await key(KEY_ESCAPE)
 	await key(KEY_TAB)
 	await shot("empty-bag")
+	await key(KEY_M)
+	await shot("chart-large")
+	await key(KEY_TAB)
+	await click("Разговоры")
+	await shot("empty-history")
 	await key(KEY_ESCAPE)
 	await visit("ida")
 	await interact("ida")
 	await typed("Käse und Brot. ".repeat(17))
 	await shot("long")
+	await key(KEY_DOWN)
+	await typed("Kä")
+	await shot("picker")
+	check(g.ui.talk.composer.prefix.text=="Kä","type after Down")
+	await key(KEY_ESCAPE)
+	check(g.mode=="talk" and not g.ui.talk.composer.picker.visible,"keep composer open")
+	check(g.ui.talk.composer.phrase.text.ends_with("Kä"),"retain prefix")
 	await key(KEY_F1)
 	await typed("фонарь")
 	await shot("lookup")

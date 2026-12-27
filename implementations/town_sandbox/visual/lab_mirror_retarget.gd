@@ -15,8 +15,8 @@ const SemanticResolver = preload("res://implementations/town_sandbox/visual/sema
 ##
 ## This modifier works in model space: it computes the source bone's rotation
 ## delta relative to its own rest, conjugates it by the mirror transform, and
-## applies it on top of the target bone's own rest. Target positions are never
-## written, so the VRM keeps its own proportions.
+## applies it on top of the target bone's own rest. Target limbs are never
+## stretched. Only hip height is adjusted after retargeting to ground the pose.
 
 const MIRROR := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1))
 
@@ -52,10 +52,17 @@ var _mirror_required := true
 var _mirror_detected := false
 
 var _target: Skeleton3D
+var sole_markers: Array[int]=[]
+var hip_index=-1
 
 
 func bind_target(target: Skeleton3D) -> void:
 	_target = target
+	hip_index=SemanticResolver.find(target,SemanticResolver.HIPS)
+	sole_markers.clear()
+	for key in [SemanticResolver.LEFT_FOOT,SemanticResolver.LEFT_TOES,SemanticResolver.RIGHT_FOOT,SemanticResolver.RIGHT_TOES]:
+		var idx=SemanticResolver.find(target,key)
+		if idx>=0: sole_markers.append(idx)
 
 
 func _find_target() -> Skeleton3D:
@@ -158,6 +165,7 @@ func _process_modification() -> void:
 
 	if not bone_pairs.is_empty():
 		_process_pairs(source, target)
+		_ground_pose(target)
 		return
 
 	var use_profile := profile_bones.size() > 0
@@ -179,6 +187,23 @@ func _process_modification() -> void:
 ## иначе parent-pose детей берётся неактуальной. При normalize_rest нейтральная
 ## поза target = зеркальная source-rest (виртуальная rest-normalization).
 var follow_hem=false
+
+# Retargeted rotations preserve the leg lengths but discard the original hip
+# translation. Recover vertical travel from the supporting heel / toe. Solve from
+# rest every frame so the adjustment cannot accumulate over repeated clips.
+func _ground_pose(target: Skeleton3D) -> void:
+	if hip_index<0 or sole_markers.size()!=4: return
+	var hip_rest=target.get_bone_rest(hip_index).origin
+	target.set_bone_pose_position(hip_index,hip_rest)
+	var gap=INF
+	for idx in sole_markers:
+		var rest_y=target.get_bone_global_rest(idx).origin.y
+		var posed_y=target.get_bone_global_pose(idx).origin.y
+		gap=minf(gap,posed_y-rest_y)
+	var shift=Vector3.UP*clampf(-gap,-.125,.125)
+	var parent=target.get_bone_parent(hip_index)
+	if parent>=0: shift=target.get_bone_global_pose(parent).basis.inverse()*shift
+	target.set_bone_pose_position(hip_index,hip_rest+shift)
 
 func _process_pairs(source: Skeleton3D, target: Skeleton3D) -> void:
 	var by_target := {}

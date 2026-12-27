@@ -210,6 +210,8 @@ func house(id):
 	var house_root=load(ART+id+".glb").instantiate()
 	add_child(house_root)
 	house_root.transform=basis_local
+	# Match the 2.48 m authored panels to a 2.16 m leaf, lintel at 2.34 m.
+	house_root.scale.y=.87
 	for m in house_root.find_children("*","MeshInstance3D",true,false):
 		m.material_override=finish(0,"ffffff")
 
@@ -240,11 +242,48 @@ func item(id,x,y,z,size,yaw=0,parent=self):
 		var rect=t*m.get_aabb()
 		bounds=bounds.merge(rect) if bounds.has_surface() else rect
 	var factor=absf(size)/(bounds.size.y if size<0 else maxf(bounds.size.x,bounds.size.z))
+	# Horizontal footprint and usable surface are independent for furniture.
+	var factors=Vector3.ONE*factor
+	var levels={"rugrectangle":.012,"table":.82,"tablecloth":.81,"tableround":.75,"desk":.76,
+		"kitchencabinet":.86,"kitchensink":.86,"tablecoffee":.43}
+	if id in levels: factors.y=levels[id]/bounds.size.y
+	if id=="benchcushion":
+		factors.x=1.62/bounds.size.x
+		factors.z=.61/bounds.size.z
 	model.position-=bounds.get_center()-Vector3.UP*bounds.size.y*.5
-	root.transform=basis_local*Transform3D(Basis(Vector3.UP,deg_to_rad(yaw)).scaled(Vector3.ONE*factor),Vector3(x,y,z))
+	root.transform=basis_local*Transform3D(Basis(Vector3.UP,deg_to_rad(yaw)).scaled_local(factors),Vector3(x,y,z))
 	parent.add_child(root)
-	return bounds.size*factor
+	if parent==self and id in ["table","desk","tableround","chest","benchcushion","bedsingle","loungesofa","tablecoffee","bookcaseopen","kitchencabinet","chaircushion","pottedplant","barrel","chair"]:
+		var size3=bounds.size*factors
+		var shade=ground_shadow(root,Vector2(size3.x+.58,size3.z+.56))
+		shade.scale=Vector3.ONE/factors
+		shade.position.y=(.049-y)/factors.y
+	return bounds.size*factors
 
 const PALETTE={"wood":"a8653f","woodDark":"6d473a","woodBark":"754734","woodBirch":"cfab7a","woodBarkDark":"533632","woodInner":"dfab57",
 	"leafsFall":"de7a39","leafsDark":"276551","leafsGreen":"6b9845","grass":"6a9842","plant":"498754","carpet":"914344",
 	"carpetWhite":"efc491","carpetDarker":"543141","metal":"264457","colorRed":"d9363f","colorYellow":"fcb932","colorPurple":"855482"}
+
+var shadows={}
+func ground_shadow(parent:Node3D,footprint:Vector2,strong=false):
+	if not shadows.has(strong):
+		var gradient=GradientTexture2D.new()
+		gradient.gradient=Gradient.new()
+		gradient.gradient.offsets=PackedFloat32Array([0.,.34,.72,1.])
+		gradient.gradient.colors=PackedColorArray([Color("311e19bf" if strong else "35251a81"),
+			Color("341d1a81" if strong else "35261b67"),Color("341e1522"),Color("341e1500")])
+		gradient.fill=GradientTexture2D.FILL_RADIAL
+		gradient.fill_from=Vector2(.5,.5)
+		gradient.fill_to=Vector2(.98,.5)
+		var mat=StandardMaterial3D.new()
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_texture=gradient
+		shadows[strong]=mat
+	var shadow=MeshInstance3D.new()
+	shadow.mesh=PlaneMesh.new()
+	shadow.mesh.size=footprint
+	shadow.material_override=shadows[strong]
+	shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(shadow)
+	return shadow

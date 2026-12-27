@@ -3,7 +3,7 @@ extends SceneTree
 const Quay=preload("../visual/wardrobe.gd")
 const Avatar=preload("../visual/avatar.gd")
 const Book=preload("../data/town.gd")
-const OUT="res://implementations/town_sandbox/.local/review/"
+var out=OS.get_environment("LINDENKAI_CAPTURE")
 var lineup=[]
 var camera
 var view
@@ -13,9 +13,11 @@ func _initialize(): run.call_deferred()
 func photo(id):
 	await RenderingServer.frame_post_draw
 	var pic=view.get_texture().get_image()
-	pic.save_png(OUT+"cast-"+id+".png")
+	pic.save_png(out.path_join("cast-"+id+".png"))
 
 func run():
+	if out.is_empty(): out="res://implementations/town_sandbox/.local/review/"
+	DirAccess.make_dir_recursive_absolute(out)
 	view=SubViewport.new()
 	view.size=Vector2i(2048,520)
 	view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -25,6 +27,13 @@ func run():
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	camera.size=2.19
 	camera.position=Vector3(0,1.02,6)
+	var scene=WorldEnvironment.new()
+	var env=Environment.new()
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_energy=.51
+	env.ambient_light_color=Color("ecf2ff")
+	scene.environment=env
+	view.add_child(scene)
 	var sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-37,25,0)
 	sun.light_energy=.45
@@ -32,11 +41,13 @@ func run():
 	RenderingServer.set_default_clear_color(Color("89a9ab"))
 	for id in Book.PEOPLE:
 		var a=Avatar.new()
+		a.role=id
 		var profile=Book.PEOPLE[id][7]
 		a.avatar_path=Quay.PROFILES.get(profile,"res://implementations/town_sandbox/local_models/"+profile+".vrm")
 		a.position.x=(lineup.size()-3.5)*1.047
 		a.rotation.y=PI
 		view.add_child(a)
+		a.fit_stature(Quay.EYES[id])
 		if a.avatar_path!=a.avatar_path_in_use:
 			print("FAIL missing ",profile)
 			quit(1)

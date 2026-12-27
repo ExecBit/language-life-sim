@@ -44,8 +44,17 @@ func run():
 	for row in rows:
 		for i in talk.menu.item_count:
 			if talk.menu.get_item_metadata(i)==row[1]: talk.menu.select(i)
-		talk.composer.phrase.text=row[0]
-		talk.composer.phrase.grab_focus()
+		# Use the same independent labels and exact utterances. With "split",
+		# type the tail (including negation) in the optional word search.
+		var split=row[0].find(" nicht ") if held and n==2 else row[0].rfind(" ")
+		if held and "split" in OS.get_cmdline_user_args() and split>0:
+			talk.composer.phrase.text=row[0].left(split)
+			talk.composer.show_picker()
+			talk.composer.prefix.text=row[0].substr(split+1)
+			talk.composer.update_matches(talk.composer.prefix.text)
+		else:
+			talk.composer.phrase.text=row[0]
+			talk.composer.start_typing(talk.composer.phrase)
 		var key=InputEventKey.new()
 		key.pressed=true
 		key.keycode=KEY_ENTER
@@ -65,6 +74,8 @@ func run():
 			if n==7: ok=m.status!="clear" and s.node("leni")=="start"
 			if n==8: ok=ok and s.d.name=="Edda"
 			if n<8 and r[0].effects: ok=false
+			if r[0].text!=row[0]: ok=false
+			print("LATENCY ",n," ",r[1].ms," ",r[1].usage.total_tokens)
 			print("GOLD ",n," ",ok," ",m.act," ",s.node("leni")," ",r[0].effects)
 			if not ok: good=false
 			n+=1
